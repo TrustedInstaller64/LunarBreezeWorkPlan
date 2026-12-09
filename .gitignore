@@ -1,0 +1,9 @@
+# macOS & Editor junk
+.DS_Store
+._*
+*.swp
+*~
+
+# Local archives & scratch
+*.tar.gz
+*.zip
