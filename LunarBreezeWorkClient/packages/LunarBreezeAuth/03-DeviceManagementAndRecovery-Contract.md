@@ -40,12 +40,20 @@ public protocol ColdKeyRecovering {
         _ request: ColdBackupAppendCASRequestDTO
     ) async throws(DeviceRecoveryError) -> Int
 
-    /// 全丢机有 24 词恢复（「管理员 15min 一次性恢复码 + 24 词 MasterSigningPrivateKey 挑战签名」双因子重绑新 Passkey）：
-    /// ① 经 0-RTT init-challenge 获取挑战；② 用 words24 在锁页内存派生 MasterSigningPrivateKey 签名挑战并校验 request；
+    /// 全丢机恢复第 1 步（POST /api/auth/recovery/init-challenge）：
+    /// 经轨道一 0-RTT 提交 username 与锁页借用的管理员 15min 一次性恢复码，获取绑定挑战 ID、主钥签名转录与新 Passkey 注册选项。
+    func initColdRecoveryChallenge(
+        username: String,
+        recoveryCode: borrowing SecureBuffer,
+        serverBaseURL: URL
+    ) async throws(DeviceRecoveryError) -> ColdRecoveryChallengeInfo
+
+    /// 全丢机有 24 词恢复第 2 步（「管理员 15min 一次性恢复码 + 24 词 MasterSigningPrivateKey 挑战签名」双因子重绑新 Passkey）：
+    /// ① 衔接 `initColdRecoveryChallenge` 返回的挑战；② 在锁页内存读取 `words24UTF8`（UTF-8 空格分隔 24 词）派生 MasterSigningPrivateKey 签名挑战并校验 request；
     /// ③ 提交 rebind-passkey 重绑新 Passkey 与新主设备（消费服务端回包 IssuedSessionBootstrapDTO 自举轨道二会话），拉取并解封 encrypted_key_backup 全量冷备帧回写同步钥匙串；
-    /// ④ 返回前立即清零 words24 与 ColdBackupPriv（identityGeneration 保持不变，历史密文 100% 无损恢复）。
+    /// ④ 返回前在锁页作用域立即清零临时派生密钥与 ColdBackupPriv（identityGeneration 保持不变，历史密文 100% 无损恢复）。
     func rebindPasskeyWithDualFactor(
-        words24: [String],
+        words24UTF8: borrowing SecureBuffer,
         request: ColdRecoveryRebindRequestDTO
     ) async throws(DeviceRecoveryError)
 
@@ -64,5 +72,5 @@ public protocol ColdKeyRecovering {
 - **身份世代递增黄牌不变量**：凡调用 `forceResetIdentityWithYellowBanner`，`userAcknowledgedHistoryLossAndBanner` 必须为 `true`，且重置后 `UserDTO.identityGeneration` 必严格单调递增 `+1`，历史 E2EE 密文不可逆放弃。
 
 ## 零明文清零责任与可测试注入点
-- **Zeroize 时机**：`rebindPasskeyWithDualFactor` 解封完历史冷备包并将会话/云盘密钥导入受保护存储后，同一栈帧 `defer` 内立即擦除 `words24` 拷贝缓冲、`MasterSigningPrivateKey` 临时派生页与 `ColdBackupPriv`；`adminOneTimeRecoveryCode` 发送后立即清零输入状态。
+- **Zeroize 时机**：`initColdRecoveryChallenge` 的 `recoveryCode` 与 `rebindPasskeyWithDualFactor` 的 `words24UTF8` 均以 `borrowing SecureBuffer` 传入（全程零明文 `[String]` 堆驻留）；调用方在签发或解封完历史冷备包并将密钥导入受保护存储后立即对对应 `SecureBuffer` 调用 `zeroizeNow()`，同时方法内 `defer` 擦除 `MasterSigningPrivateKey` 临时派生页、`ColdBackupPriv` 及 `adminOneTimeRecoveryCode` 传输输入缓冲。
 - **离线单元测试注入边界**：注入模拟第 9 台设备的 `DeviceDTO` 夹具、过期恢复码响应与并发 `409` 冷备版本号冲突的 `EncryptedTransporting` Mock，断言 ① 超 8 台配额精准抛出 `.activeDeviceQuotaExceeded(limit: 8)`；② 仅持恢复码无合法 24 词主钥签名 100% 拒绝重绑；③ 双端并发 `appendColdBackupFrameCAS` 遇 `409` 可无损去重合并收敛至最新 `keyBackupVersion`。

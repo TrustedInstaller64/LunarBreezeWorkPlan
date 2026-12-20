@@ -27,7 +27,7 @@
 
 | 编号 | 文件名 | 核心涵盖内容 |
 | :--- | :--- | :--- |
-| **00** | `00-CLIENT-MASTER-PLAN.md` | 本文件：7 端矩阵、白版 Xcode 工程体检、客户端 ADR 决议与待拍板议题 |
+| **00** | `00-CLIENT-MASTER-PLAN.md` | 本文件：7 端矩阵、白版 Xcode 工程体检、客户端 ADR 决议、客户端架构议题拍板结清状态与能力边界 |
 | **01** | `01-CLIENT-CRYPTO-VAULT-AND-DMA-SPEC.md` | 端侧 PQ-Hybrid、安全芯片门禁、**启动第 0 步反 DMA 门禁（`LB-DMA-ERR-*`）**、内存密文常驻、光栅化即焚、端侧 `.lbvault` 与 24 词冷恢复 |
 | **02** | `02-CLIENT-LOCAL-STORAGE-SPEC.md` | Apple `SwiftData` 互斥双容器全字段密文化、`mlock` 内存全文索引、Linux/Win/Android 本地密文 SQLite 与端侧 E2EE 契约 |
 | **03** | `03-CLIENT-UIUX-AND-MULTIPLATFORM-SPEC.md` | Liquid Glass 审美铁律、DMA 阻断页、光栅化即焚气泡与防截屏表面、多维表/Wiki 深水区、`DesktopShell`（Win + Linux GUI）与 Android 壳 |
@@ -60,7 +60,7 @@
 - **C-ADR-04（同核 Ollama 风 `lbw` CLI + 全端本地离线 STT）**：通过 App Group / `$XDG_RUNTIME_DIR` 实现 GUI+CLI 双活零 SQLite `BUSY` 冲突；语音转写硬禁用云端 ASR；下载须经显式确认后按四道护栏落盘 `~/Downloads`。
 - **C-ADR-05（20 个单一职责独立文件夹 Package + 人工新建申请制）**：L0(3) + L1(4) + L2(1) + L3(12) = 20 个零缝合独立包，其中 L0 三包（`LunarBreezeCrypto` / `LunarBreezeModels` / `LunarBreezeEngines`）与服务端 100% 同源共享。
 - **C-ADR-06（启动第 0 步强制硬件反 DMA 门禁 + 光栅化即焚）**：不支持硬件 DMA 隔离直接报 `LB-DMA-ERR-*` 阻断退出；运行态落实 `~Copyable SecureBuffer`、`< 0.5ms` 光栅化即焚、防截屏合成表面与 `< 5ms` 睡眠/失焦全清零。
-- **C-ADR-07（纯 Swift 6 洁净室吸收 Session 抗元数据侧信道与多设备并发边界）**：在不引入任何 GPL-3.0 代码、不引入公链/三跳洋葱路由、绝不降级 `ML-KEM-1024` 的红线下，客户端模块化合入 ① **Sealed Sender 盲发件人 + 协同元数据（`@提及`/表态）全面内收 + 内层设备防伪签名 + ISO/IEC 7816-4 `256B` 分桶填充 + `recallPreimage` 零知识撤回**；② **扫码配对 `Argon2id(16MiB, ops=2)` 7-Emoji SAS 双端视觉核验**；③ **`2B` 加密密钥指示符（`ki`）+ 4 槽位随机诱饵补齐洗牌**（隐藏真实设备数并跳过 `99.998%` 无关 `ML-KEM-1024` 解封装）；④ **1v1 纪元内对称链棘轮（逐条 PFS）+ `1 - u^N` 统计掩蔽周期轮换**；⑤ **群组 `EpochKey` 严禁合并（`409` 并发重生成 + `ReadOnlyGrace` 只读宽限擦除）**；⑥ **档位 A 双轨纪元授权盲槽推送（预留长远 B+A 混合接口）+ iOS `NotificationServiceExtension` 30s 密钥自愈**。
+- **C-ADR-07（纯 Swift 6 洁净室吸收 Session 抗元数据侧信道与多设备并发边界 · *Upgraded by C-ADR-10/13*）**：在不引入任何 GPL-3.0 代码、不引入公链/三跳洋葱路由、绝不降级 `ML-KEM-1024` 的红线下，客户端模块化合入 ① **Sealed Sender 盲发件人 + 协同元数据（`@提及`/表态）全面内收 + 内层设备防伪签名 + ISO/IEC 7816-4 `256B` 分桶填充 + `recallPreimage` 零知识撤回**；② **扫码配对 `Argon2id(16MiB, ops=2)` 7-Emoji SAS 双端视觉核验**；③ **`2B` 加密密钥指示符（`ki`）+ 4/8 槽位随机诱饵补齐洗牌**（*Upgraded by C-ADR-10/13*：原 4 槽位已扩展为 4/8 槽位 `K_max = 2`，支持 `<= 8` 台活跃设备，隐藏真实设备数并跳过 `99.998%` 无关 `ML-KEM-1024` 解封装）；④ **1v1 纪元内对称链棘轮（逐条 PFS）+ `1 - u^N` 统计掩蔽周期轮换**；⑤ **群组 `EpochKey` 严禁合并（`409` 并发重生成 + `ReadOnlyGrace` 只读宽限擦除）**；⑥ **档位 A 双轨纪元授权盲槽推送（预留长远 B+A 混合接口）+ iOS `NotificationServiceExtension` 30s 密钥自愈**。
 - **C-ADR-08（组件仓分类隔离、分层 `zstd` 压缩、广播级 `AAC-ELD 320kbps` 强制双中继与独立无痕临时聊天 · *原 39 独立 `.git` 条款已由 `C-ADR-12` 四顶层大仓收敛取代*）**：
   1. **三分类包目录与单一组件 Git 仓（见 `C-ADR-12`）**：全栈 37 个独立 `Package.swift` 统一归入单一顶层 Git 仓库 `<WORKSPACE_ROOT>/LunarBreezePackages/{Shared(3),Client(17),Server(17)}/`（子包内禁建嵌套 `.git`）；
   2. **分层锁页无损压缩**：普通单条短聊天零压缩；合并转发包（`FORWARD_BUNDLE`）与云盘白名单源文件（`.log/.csv/.json/.txt/.wav/.bmp` 等）采用锁页 `SecureBuffer` `zstd` 压缩后再填充加密；
@@ -71,7 +71,7 @@
   2. **桌面受管热集工作树 + 移动端纯内存裁决（已由 `C-ADR-11` `3B` 强化）**：桌面端（macOS / Win / Linux GUI & `lbw`）在第 0 步确认全盘加密开启后，仅将活跃编辑热集（`<= 2GiB`，外部软件关闭同步后 `30min` 自动收拢回纯密文）经 `O_NOFOLLOW + statfs` 同加密卷校验检出至 `~/LunarBreezeDrive/`（写 `.metadata_never_index`、滤 `~$*`/`.~lock.*`、退登/`401` 毫秒级 `unlink` + Windows 启动第 0 步句柄锁补删队列）；移动端（iOS / iPadOS / Android）不建常驻明文盘，专注 `lbvault://` 内存预览与红绿冲突卡片秒批 PR；
   3. **五类文件零损坏三路合并与冲突转管理人员 PR**：点「同步」（或 `lbw /sync`）时，全程基于 `borrowing SecureBuffer` 的四类文档核（`LunarBreezeEngines`：`md` 行块、`xlsx` 单元格与公式偏移保护、`docx` `paraId` 段落、`pptx` 单页级，OOXML 按变更 Part 增量流式合并）与流式压缩包核（`LunarBreezeStorage`：`.zip/.tar.gz` 锁页纯内存子路径无冲突重打包；`.7z` 因固实字典内存尖峰仅在 `<= 4MiB` 锁页缓冲流式读头判冲转整版 PR，零重型 `CLzmaSDK` 编码器攻击面）在无冲突时静默合入同一文件，有冲突时经防越权 `ReviewerPicker` 选定管理人员提交 PR（`PERSONAL` 盘硬限本人裁决），支持三模裁决。
 - **C-ADR-10（1v1 设备自生单向发送链、非对称单向增量 24 词冷备与双因子重绑 · *Supersedes C-ADR-01 `myDeviceID` 条款 & Upgrades C-ADR-02/07*）**：
-  1. **每设备自生单向发送链（根除 `Chain Fork`）**：1v1 会话各授权设备在纪元首次发信前先发送禁撤回控制帧 `SEALED_SENDER_CHAIN_INIT`（`EpochKey` 加密 + 内层签名）广播 `32B SenderChainSeed` 与 `chainSalt`；后续消息外层携带动态盲化 `2B blindedChainID = Truncate16(HMAC-SHA384(EpochKey, "LB-CHAIN-ID" || chainSalt || ratchetChainIndex))`（外层不可跨消息聚类设备，接收端 `O(活跃设备 <= 16)` 确定性定位子链）；表态增量帧走免步进控制派生键；iOS NSE 仅执行只读 `peek` 解密预览，严禁推进持久化棘轮状态。
+  1. **每设备自生单向发送链（根除 `Chain Fork`）**：1v1 会话各授权设备在纪元首次发信前先发送禁撤回控制帧 `SEALED_SENDER_CHAIN_INIT`（`EpochKey` 加密 + 内层签名）广播 `32B SenderChainSeed` 与 `chainSalt`；后续消息外层携带动态盲化 `2B blindedChainID = Truncate16(HMAC-SHA384(EpochKey, "LB-CHAIN-ID" || chainSalt || ratchetChainIndex))`（外层不可跨消息聚类设备，接收端 `O(活跃设备 <= 8)` 确定性定位子链）；表态增量帧走免步进控制派生键；iOS NSE 仅执行只读 `peek` 解密预览，严禁推进持久化棘轮状态。
   2. **`ColdBackupHybridPublicKey (1600B)` 免助记词单向增量冷备**：24 词助记词确定性派生 `(MasterSigningKeyPair, ColdBackupHybridKeyPair, CloudKitBackupKey, PersonalDriveRootKey)`，初始化上传后立即擦除助记词与 `ColdBackupPriv`；各设备钥匙串与 `sys_user.cold_backup_kem_pub` 仅留只加密公钥 `ColdBackupHybridPublicKey`，在入新群或轮换云盘 `SpaceEpochKey` 时单向封装新纪元帧，凭 `WHERE key_backup_version = expected` 乐观锁 `CAS`（`409` 按帧头去重合并重试）静默追加至 `sys_user.encrypted_key_backup`。
   3. **双因子重绑与 `<= 8` 台设备上限**：全丢机恢复采用「管理员 `15min` 一次性恢复码 + 24 词 `MasterSigningPrivateKey` 挑战签名」双因子互锁重绑新 Passkey（无 24 词仅允许递增 `identity_generation` 触发全群身份变更黄牌重置）；单用户活跃设备硬上限锁死 **`8` 台（`K_max = 2`，`4` 或 `8` 洗牌槽位）**。
 - **C-ADR-11（企业直发非沙盒公证、第 0 步反 DMA + 全盘加密双门禁、Slab 锁页池、抢占零化与渲染分层 · *Upgrades C-ADR-06/09*）**：
@@ -90,6 +90,10 @@
   1. **二进制协议与跨栈零歧义**：`VaultMetaDescriptor` 采用定长 `totalChunks * 8B UInt64BE` 二进制序列化消除自指偏移死循环，数据块帧长统一为 `UInt32BE(chunkCipherAndTagLen)`（含 `16B Tag`），混合熵块按 `cipherLen < plainLen` 唯一推导 `perChunkCodec`，云盘分块免块内填充；`VaultLifecycleControlling` 显式分名 `withScopedUnshieldedVaultKey` / `withUnshieldedVaultKey` 根除 Swift 6.4 `CSRanking` 同名扩展遮蔽。
   2. **配对防偷拍 PoP、撤回种子跨 7 端移交与盲票捎带**：配对二维码收敛为 `~110B` 光通道哈希钉扎（`lbpair://v1?code=&th=`，兼容 CLI 终端打印）并将一次性配对公钥与长期设备公钥物理分离，`consume` 强验子设备 `senderSigningPrivateKey` Ed25519 PoP 签名防被动偷拍劫持；`KeychainItemKind` 新增 24 词派生的 `accountRecallMasterSeed` 随扫码归档跨 7 端移交；`SealedInnerMessageEnvelope` 捎带 `senderBlindPushTicket`，`CallSignalPayload` 补齐 `conversationID/mediaEpoch`，Linux `lbw` 预登记 Apache-2.0 `Cixheaacd` 解码 `AAC-LC`。
   3. **Darwin 中文零普通堆、双端 Entitlements 拆分与跨包编译闭环**：`CoreText` 排版改用锁页 UTF-16 + `CFStringCreateWithCharactersNoCopy(secureZeroizingCFAllocator)` 杜绝中文 UTF-8 静默退化普通 `malloc` 堆，`#elseif os(iOS) || os(visionOS)` 覆盖 Vision Pro，macOS 与 iOS 按 SDK 拆分互斥 APNs `.entitlements`；`ControlledFileExporting` 构造注入 `VaultLifecycleControlling` 解耦 `MemberImportVisibility` 并补齐 `exportBufferToDownloads`；桌面热集双向逐级 `O_NOFOLLOW` + `ftruncate(0)` 断硬链 + 墓碑自愈，以及 `CalendarEventDTO` / `AttendanceMonthlySummaryItemDTO` / `BitableFieldSchema` / `ConversationDTO` 全字段闭合。
+- **C-ADR-15（全栈跨层契约深挖闭环、零明文加固与总纲旧口径清零）**：
+  1. **盲票加密下沉 L0 与内层签名 Transcript 闭环**：将 `EpochBlindTicketCrypto`（`deriveEpochBlindVerifyPubkey32B`、`signBlindSlotGrant`、`verifyBlindSlotGrant`，固定域分离 `"LB-EPOCH-BLIND-TICKET-V1"` / `"LB-BLIND-GRANT-V1"` 且栈内临时 Ed25519 私钥于 `defer` 即时 `MemoryZeroizer.wipe`）下沉至 L0 `LunarBreezeCrypto` 供端云同源复用；同步在 `SealedInnerMessageEnvelope.senderDeviceSignature` 规范化 Transcript 中补齐 `senderBlindPushTicket`，消除内层盲推票据篡改盲区。
+  2. **L1 两阶段租约与零落盘上传、L3 Auth 锁页零明文加固**：`FileChunkTransferring.uploadEncryptedVault` 补齐 `deptID` / `encryptedMetaBlob` 并统一返回已封尾的 `DriveChunkStateDTO` 租约（严格由 L3 后续执行 `commitSyncCAS` 或创建 PR 原子消费），同时新增 `uploadEncryptedVaultFromBuffer(plaintext: borrowing SecureBuffer, ...)` 支撑三路合并/PR 合成/压缩包重打包结果零明文落盘直传；`LunarBreezeAuth` 将 `verifyInviteCode(_ code: String)` 升级为 `beginInviteRegistrationChallenge(username:inviteCode: borrowing SecureBuffer, ...)`，将冷恢复拆分为 `initColdRecoveryChallenge(username:recoveryCode: borrowing SecureBuffer, ...)` 与 `rebindPasskeyWithDualFactor(words24UTF8: borrowing SecureBuffer, ...)`（根除 24 词 `[String]` / 恢复码普通堆驻留），并在扫码移交不变量补齐 `accountRecallMasterSeed` 与 `PairingInitRequestDTO` 口径。
+  3. **多维表/云盘/Wiki/考勤端云契约对齐与旧口径清零**：`BitableRecordOperating.loadPage` 返回值由 `PageSlice<BitableRecordDTO>` 修正为服务端权威投影载荷 `BitableProjectedQueryResult`；`LunarBreezeDrive` 对齐 `stageEncryptedVaultUpload` / `stageEncryptedVaultBufferUpload`（补全 `parentFolderID`、`expectedBaseVersion`、`freshFileKey`）、`restoreVersion`（`targetVersionNo` + `expectedCurrentVersion` CAS 重封元信息）与 `resolvePRWholeDecision`（补齐 `expectedCurrentHeadVersion` + `mergedSpaceEpoch` 防审核期间主分支并发盲覆）；`LunarBreezeWiki` `createSpace` 去除多余 `description` 参数，`LunarBreezeAttendance` 将 `ipPrefixes` 修正为 `[String]`；同步清零 `00-CLIENT-MASTER-PLAN.md` 中 `C-ADR-07`（4 槽位扩展至 4/8 槽位）与 `C-ADR-10`（`<= 16` 修正为 `<= 8` 台活跃设备）残余旧口径，并建立第 6 节能力边界专节。
 
 ---
 
@@ -98,3 +102,22 @@
 1. **光栅化即焚默认档位（已由 `C-ADR-11` 拍板锁定）**：独立临时会话与高敏凭据卡片 **100% 强制 `< 0.5ms` 光栅化即焚**；普通持久会话采用基于 `SecureBuffer` 无 `String` 堆驻留的 `CoreText` 防截屏视图 + `30s` 自清剪贴板 + 锁屏 `< 5ms` 清零。
 2. **Apple 最低部署版本与 `visionOS` 门禁（已由 `C-ADR-12` 拍板锁定）**：源码保留 `#if canImport(UIKit)` 跨端兼容宏，**Phase 1~3 编译与测试验收门禁聚焦 `macOS 27.0 + iOS/iPadOS 27.2 + Linux Swift 6.4`**（暂挂起 `visionOS` 专属空间 UI 包袱）。
 3. **全栈物理 Git 拓扑与桌面同步沙盒（已由 `C-ADR-11` `3B` & `C-ADR-12` `6A` 拍板锁定）**：采用 `37` 个独立 `Package.swift` + `4(+1)` 顶层 Git 大仓；macOS 企业直发采用非沙盒 `Hardened Runtime` + Developer ID 公证 + 第 0 步反 DMA/FileVault 双硬门禁 + `<= 2GiB/30min` 同加密卷热集检出。
+
+---
+
+## 6. 已知架构能力边界与威胁模型范围
+
+以下条目均属**既定架构权衡、物理/OS 平台上限或密码学威胁模型明确界定的能力边界（Non-Bug / By Design）**，严禁误判为实现缺陷或绕过端到端零明文防线：
+
+1. **全云盘与 IM `[L3 E2EE]` 零服务端全文检索与服务端在线预览（OnlyOffice 维持 `Reserved Option`）**：
+   - **边界说明**：`PERSONAL / DEPT / SHARED` 全三层云盘与 IM 消息均锁定 `[L3 E2EE]` 零服务端明文，服务端既不索引文件内容/文件名，也不运行在线文档解析器；全文与文件名检索由端侧锁页 `ProtectedMemorySearchIndex`（及仅 `mlock` 热索引）完成，文件预览由客户端 `lbvault://` / `SecureBufferCGDataProvider` 纯内存解密渲染，原 OnlyOffice 在线协同保持 `Reserved Option` 不执行。
+2. **`.7z` 固实压缩包与超内存文档自动路由 Mode ② 整版 PR**：
+   - **边界说明**：`.7z` 因固实 LZMA 字典解压/重编码存在内存尖峰及重型 C 编码器攻击面，端侧仅在 `<= 4MiB` 锁页缓冲流式读头判冲；对于存在冲突的 `.7z` 以及超过锁页内存预算（如 `>= 20MiB`）的 Office 文档，客户端不做端侧内存重打包/强行合并，而是直接转交 Mode ② 整版 Pull Request（`resolvePRWholeDecision`）由管理人员裁决并通过 `storageBlobUUID` 执行服务端 `O(1)` 物理指针切换。
+3. **档位 A 盲槽推送与设备数配额上限（`<= 8` 设备 / `<= 512` 盲票 / `3s` 单槽冷却）**：
+   - **边界说明**：单用户活跃设备硬上限锁定 `8` 台（对应 `K_max = 2`、4 或 8 槽位随机诱饵洗牌）；盲推网关采用档位 A 双轨纪元盲槽去重机制，单设备盲票配额上限 `<= 512` 槽位且单槽位强制 `3s` 推送冷却，以在零图谱元数据隐私保护与 APNs/FCM 省电防洪泛之间取得平衡。
+4. **iOS `NotificationServiceExtension`（NSE）`30s / 24 MiB` 只读隔离边界**：
+   - **边界说明**：受 iOS 扩展沙盒系统硬限制（单次唤醒 `30s` 超时与 `~24 MiB` 内存上限），NSE 严格禁止挂载 SwiftData `ModelContainer`，且仅允许调用 `peekReceivingKey` 执行只读 `peek` 解密通知预览，**严禁**在 NSE 内推进持久化 1v1 发送/接收棘轮或写回主库状态，防止跨进程写入竞态与系统强杀导致棘轮错位。
+5. **桌面受管热集与 Windows 独占句柄延迟补删队列**：
+   - **边界说明**：桌面端 `~/LunarBreezeDrive/` 仅允许检出 `<= 2GiB` 且处于活跃编辑窗口（外部软件关闭同步 `30min` 后自动收拢回纯密文）的同加密卷热集；受 Windows NTFS 文件独占锁定语义限制，退登或 `401` 吊销瞬间若第三方编辑器仍持有文件句柄导致 `unlink` 返回共享冲突，客户端在立即清理内存密钥并登记持久化墓碑队列后，于下一次启动第 0 步（早于一切解锁与同步）强制执行补删清场。
+6. **运行期锁页瞬时明文/光栅化渲染 vs Ring-0 内核攻陷与物理拍屏威胁边界**：
+   - **边界说明**：客户端安全模型覆盖冷盘窃取、普通用户态堆扫描、Swap/CoreDump 泄露与外设 DMA 攻击，通过第 0 步硬件反 DMA + OS 全盘加密、`~Copyable SecureBuffer`（`mprotect` + `64B` Slab Arena）、`< 0.5ms` 光栅化即焚及无 `String` 堆 `CoreText` 防截屏表面防御运行态泄露；但**已遭 Ring-0 内核/Bootkit 持久 Rootkit 攻陷的宿主操作系统**、**硬件探针直接物理拆解**以及**对已授权屏幕显示的外部相机物理拍屏**超出端侧软件密码学可完全阻断的威胁边界（物理拍屏仅作端侧水印与防截屏表面威慑，非密码学不可复制保证）。

@@ -33,7 +33,7 @@ public protocol PairingAndRevocationManaging: Sendable {
         pqKeyBundleCiphertext: Data
     ) async throws(ServerAuthError)
 
-    /// 阶段 3（子设备 0-RTT 持私钥 PoP 提取并占坑 -> CLAIMED）：强制使用阶段 1 锁定的 sender_signing_pub 验签 request.senderPoPSignature（绑定 pairingCode || clientReplyPubSHA384 || timestampEpochMs，100% 封死被动偷拍二维码抢调 consume 劫持会话！）；
+    /// 阶段 3（子设备 0-RTT 持私钥 PoP 提取并占坑 -> CLAIMED）：强制使用阶段 1 锁定的 sender_signing_pub 验签 request.senderPoPSignature（绑定域分离前缀 "LB-PAIR-CONSUME-V1" || pairingCode || clientReplyPubSHA384 || timestampEpochMs，100% 封死被动偷拍二维码抢调 consume 劫持会话！）；
     /// 在事务内以 rowWriteLockClause 锁定 sys_user 行，强校验活跃未吊销设备数 < 8（满 8 台抛 .activeDeviceQuotaExceeded(maxAllowed: 8)），
     /// 插入（或对同一 CLAIMED 重试幂等复用）auth_user_device、签发在阶段 4 ACK 前仅放行 /api/auth/pairing/ack 的受限 IssuedSessionBootstrapDTO 并将状态置为 CLAIMED。
     func consumeApprovedPairingBundle(
@@ -59,21 +59,22 @@ public protocol PairingAndRevocationManaging: Sendable {
     func listMyDevices(caller: AuthenticatedGatewayContext) async throws(ServerAuthError) -> [DeviceDTO]
 
     /// 单设备秒级吊销与脏纪元联动：
-    /// 1) 同一数据库事务内设置 auth_user_device.revoked_at = nowMs 并清空 system_blind_slot_envelope = NULL；
-    /// 2) 同事务原子置位该用户所属全部会话第 14 表 im_conversation.rotation_required = TRUE；
-    /// 3) 同事务原子置位该用户所属部门云盘及公共云盘第 42 表 drive_space_key_envelope.rotation_required = TRUE；
+    /// 1) 同一数据库事务内设置 auth_user_device.revoked_at = epochMillis 并清空 system_blind_slot_envelope = NULL；
+    /// 2) 同事务原子置位该用户所属全部会话第 14 表 im_conversation.rotation_required = TRUE, dirty_since_epoch_ms = epochMillis；
+    /// 3) 同事务原子置位该用户所属部门云盘及公共云盘第 42 表 drive_space_key_envelope.rotation_required = TRUE, dirty_since_epoch_ms = epochMillis；
     /// 4) 提交后立即调用 ClusterCoordinating.revokeSessionsForDevice 并全集群广播 .disconnectDevice 与脏纪元旋转信号（< 500ms 断连）。
     func revokeDevice(
         caller: AuthenticatedGatewayContext,
-        targetDeviceID: Int64
+        targetDeviceID: Int64,
+        epochMillis: Int64
     ) async throws(ServerAuthError)
 }
 ```
 
 ## 前置条件与安全不变量
 - **SAS 转录不可篡改与 `<= 8` 台设备硬上限不变量**：`approvePairingSession` 常数时间核对 `transcript_sha384`；`consumeApprovedPairingBundle` 在 `sys_user` 行级排他锁保护下强校验同 `user_id` 的 `revoked_at IS NULL` 设备总数恒 `<= 8`（且 `keyUsage` 必须为 `.standardMemberDevice`，严禁配对签发 `.systemBotOnly`），保障 4/8 槽位洗牌 `K_max = 2` 全局上界。
-- **`300s` 两阶段 `ACK` 防半残与 PoP 防偷拍不变量**：`consumeApprovedPairingBundle` 必须校验子设备 `senderSigningPrivateKey` 的 Ed25519 PoP 签名，且签发的过渡会话在 `acknowledgePairingBundlePersisted` 完成前被 L2 网关限制为仅可调用 `POST /api/auth/pairing/ack`；子设备在 `CLAIMED` 态遇弱网可在 `300s` 内幂等重试 `consume`，一旦 `ACK` 完成立即覆写零字节硬删并解除会话受限态；若满 `300s` 仍未 `ACK`，清扫器自动回滚吊销该半残设备、同步调用 `revokeSessionsForDevice` 并置位关联脏纪元。
-- **吊销即置脏纪元写屏障不变量**：`revokeDevice` 绝不允许异步漏标脏纪元——更新 `revoked_at`、清空 `system_blind_slot_envelope` 与置位第 14/42 表 `rotation_required = TRUE` 处于同一 ACID 事务内，确保被吊销旧设备自下一毫秒起既收不到系统盲推，也无法获取旋转后的新群/新云盘纪元密钥。
+- **`300s` 两阶段 `ACK` 防半残与 PoP 防偷拍不变量**：`consumeApprovedPairingBundle` 必须校验子设备 `senderSigningPrivateKey` 的 Ed25519 PoP 签名，且签发的过渡会话在 `acknowledgePairingBundlePersisted` 完成前被 L2 网关限制为仅可调用 `POST /api/auth/pairing/ack`；子设备在 `CLAIMED` 态遇弱网可在 `300s` 内幂等重试 `consume`，一旦 `ACK` 完成立即覆写零字节硬删并解除会话受限态；若满 `300s` 仍未 `ACK`，清扫器自动回滚吊销该半残设备、同步调用 `revokeSessionsForDevice` 并置位关联第 14/42 表 `rotation_required = TRUE` 与 `dirty_since_epoch_ms = nowMs`。
+- **吊销即置脏纪元写屏障不变量**：`revokeDevice` 绝不允许异步漏标脏纪元——更新 `revoked_at = epochMillis`、清空 `system_blind_slot_envelope` 与置位第 14/42 表 `rotation_required = TRUE, dirty_since_epoch_ms = epochMillis` 处于同一 ACID 事务内，确保被吊销旧设备自下一毫秒起既收不到系统盲推，也无法获取旋转后的新群/新云盘纪元密钥。
 
 ## 零明文清零责任与可测试注入点
 - **Zeroize 时机**：`bindSystemBlindSlotEnvelope` 序列化缓冲与转发完 `pqKeyBundleCiphertext` 的出站缓冲均在 `defer` 内立即 `zeroizeNow()`；数据库 `auth_device_pairing` 在 `ACK` 或超时回收前必先覆写全零字节再 `DELETE`。

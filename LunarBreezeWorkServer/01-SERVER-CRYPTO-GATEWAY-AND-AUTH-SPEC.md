@@ -19,7 +19,7 @@
 服务端 `L2PQCryptoMiddleware` 强制拦截所有非豁免流量，仅对 `/api/health`、内网 `/metrics` 与零机密硬件远程证明只读端点 `GET /api/admin/vault/unseal/attestation`（受 TLS 1.3 双 SPKI Pinning 保护，解决客户端获取 `EphemeralUnsealPQPublicKey` 前的首包先有鸡先有蛋自举问题）放行免 L2 请求封装，拒绝任何其他未封装明文业务报文：
 
 1. **轨道一 · 未登录 0-RTT 后量子首包解封（完整白名单与独立去重池）**：
-   - 适用路由：`/api/brand/public`、`/api/auth/invite/activate`、`/api/auth/passkey/*`、`/api/auth/pairing/init`、`/api/auth/pairing/consume`、`/api/auth/recovery/*`、`/api/push/blind-slots/*`、`POST /api/admin/vault/unseal/share`、`POST /api/admin/vault/reanchor` 以及开启开关时的公开收集表单 `/api/bitables/public/*`（注：`POST /api/auth/pairing/ack` 必须在子设备拿到 `sid` 后走**轨道二**强校验 `caller.deviceID`，防第三方匿名抢先擦除配对密钥包）；
+   - 适用路由：`/api/brand/public`、`/api/auth/invite/activate`、`/api/auth/passkey/assertion/*`、`/api/auth/pairing/init`、`/api/auth/pairing/consume`、`/api/auth/recovery/*`、`/api/push/blind-slots/*`、`POST /api/admin/vault/unseal/share`、`POST /api/admin/vault/reanchor` 以及开启开关时的公开收集表单 `/api/bitables/public/*`（注：`POST /api/auth/pairing/ack` 必须在子设备拿到 `sid` 后走**轨道二**强校验 `caller.deviceID`，防第三方匿名抢先擦除配对密钥包）；
    - 服务端使用静态混合私钥解封请求（**`SEALED` 态下 `POST /api/admin/vault/unseal/share` 与 `POST /api/admin/vault/reanchor` 统一由锁页内存现生不落盘的一次性 `EphemeralUnsealPQKeyPair` 解封首包**），验证时间戳 `|now - ts| <= 60s`，并在**与主会话隔离的独立 0-RTT 去重池**执行 `SET lb:pq0rtt:replay:{reqId} 1 NX EX 120` 原子防重放（防止恶意洪泛驱逐主会话 Redis 内存）；响应体使用请求内嵌的客户端临时公钥封装返回。
 2. **轨道二 · 已登录控制面 `(connEpochNonce, streamKind, seq)` `2048` 位滑窗会话信封**：
    - 登录或两阶段扫码配对成功时，服务端在 Redis `lb:session:{sid}` 存储双向会话密钥 `(C2S_Key, S2C_Key)`、`userId`、`deviceId`、`tokenVersion`，并按 `(sid, connEpochNonce 16B, streamKind: REST|WS_C2S|WS_S2C)` 独立维护 **`2048` 位单调序号滑动窗口**（WS 帧 `HTTPMethod` 固定填 `"WS"`）；
@@ -42,7 +42,7 @@
 4. **档位 A 盲槽推送（去重 + `3s` 冷却）与第 2 盲槽 L4 绑定**：
    - 第 11 表 `push_blind_subscription` 保持零 `user_id/device_id`；服务端对单帧 `offlineBlindPushTickets` 按 `blindSlotID` 去重限额并设 **单槽 `3s` 合并唤醒冷却窗口**（彻底阻断万倍 APNs 放大轰炸）；客户端在轨道二将 `SYSTEM_BOT_DEDICATED` 第 2 盲槽凭证经 `[L4 Enc]` 绑定至 `auth_user_device.system_blind_slot_envelope`（吊销即清空），闭合审批/催办/会议提醒寻址。
 5. **可轮换受限审批机器人证书链（`SYSTEM_BOT_ONLY`）**：`BotKeyPair` 经 L4 持久化，企业初始化时由创始超管硬件主钥交叉签发 `KeyUsage = SYSTEM_BOT_ONLY` 受限证书（支持轮换；客户端仅在 `BOT_APPROVAL` 会话接受该证书，硬禁入任何普通 `DIRECT / GROUP` 会话）。
-6. **全三层企业云盘 `[L3 E2EE]` 盲存、租约消费与冲突 PR 协同**：`sync-cas` 与创建 PR 强制在事务内 `FOR UPDATE` 消费第 35 表 `drive_chunk_upload` 租约（防跨空间块嫁接）并由 `OrphanBlobLeaseReaperActor` 清扫孤儿块；分享绑静态版本；`PERSONAL` 盘 PR 硬限 `author_user_id` 本人裁决；宿主注入 `WikiMediaAccessAuthorizing` 实时核验 `wiki_space_acl` 签发 `WIKI_MEDIA` 流票据。
+6. **全三层企业云盘 `[L3 E2EE]` 盲存、租约消费与冲突 PR 协同**：`sync-cas` 与创建 PR 强制在事务内通过双模 `session.rowWriteLockClause` 消费第 35 表 `drive_chunk_upload` 租约（防跨空间块嫁接）并由 `OrphanBlobLeaseReaperActor` 清扫孤儿块；分享绑静态版本；`PERSONAL` 盘 PR 硬限 `author_user_id` 本人裁决；宿主注入 `WikiMediaAccessAuthorizing` 实时核验 `wiki_space_acl` 签发 `WIKI_MEDIA` 流票据。
 
 ---
 

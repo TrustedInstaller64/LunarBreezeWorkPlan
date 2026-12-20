@@ -70,7 +70,7 @@ public protocol AttendancePunchOperating {
         officeLat: Double,
         officeLng: Double,
         radiusM: Int,
-        ipPrefixes: String
+        ipPrefixes: [String]
     ) async throws(AttendanceClientError)
 }
 ```

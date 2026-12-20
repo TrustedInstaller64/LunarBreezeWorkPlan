@@ -32,15 +32,29 @@ public enum IMAttachmentVaultSource: Sendable, Equatable {
 }
 
 public protocol FileChunkTransferring: Sendable {
-    /// 云盘流式分块上传（init 获取 DriveChunkStateDTO.capabilityToken -> PUT 携带 X-LB-Capability + X-LB-Chunk-SHA384 -> complete）。
+    /// 云盘两阶段租约流式分块上传（init 获取 DriveChunkStateDTO.capabilityToken 与 storageBlobUUID -> PUT 携带 X-LB-Capability + X-LB-Chunk-SHA384 -> complete 封尾返回 DriveChunkStateDTO 租约供 L3 发起 commitSyncCAS 或创建冲突 PR，不越权直接落库）。
     func uploadEncryptedVault(
         localPlaintextURL: URL,
         spaceType: DriveSpaceType,
+        deptID: Int64?,
         parentFolderID: Int64?,
         expectedBaseVersion: Int?,
+        encryptedMetaBlob: Data,
         fileKey: borrowing SecureBuffer,
         onProgress: @Sendable (ChunkTransferProgress) -> Void
-    ) async throws(NetworkError) -> DriveFileDTO
+    ) async throws(NetworkError) -> DriveChunkStateDTO
+
+    /// 云盘纯锁页内存零落盘两阶段分片上传（支撑端侧三路合并/PR 合成/压缩包重打包结果零明文落盘直接获取已封尾的 uploadSessionID 租约）。
+    func uploadEncryptedVaultFromBuffer(
+        plaintext: borrowing SecureBuffer,
+        spaceType: DriveSpaceType,
+        deptID: Int64?,
+        parentFolderID: Int64?,
+        expectedBaseVersion: Int?,
+        encryptedMetaBlob: Data,
+        fileKey: borrowing SecureBuffer,
+        onProgress: @Sendable (ChunkTransferProgress) -> Void
+    ) async throws(NetworkError) -> DriveChunkStateDTO
 
     /// Wiki 私有配图（.wikiMedia）纯锁页内存零落盘上传：绑定所属 wikiSpaceID 申请租约，以服务端分配的 storageBlobUUID 构造 55B/29B AAD 加密并经轨道二 complete 提交 32B fileKey 交服务端 L4 封存。
     func uploadWikiMediaVault(
@@ -101,5 +115,5 @@ public protocol FileChunkTransferring: Sendable {
 - **IM 附件零归属换票不变量**：接收端下载聊天附件/语音条时，仅提交 `AttachmentCapabilityEmbed` 内的 `(storageBlobUUID, spaceType, objectProofHMAC)` 换取 `TTL <= 300s` 的 `ShortTermStreamCapability`，服务端全程无需建立或查询发送者-附件归属关系表。
 
 ## 零明文清零责任与可测试注入点
-- **Zeroize 时机**：`uploadEncryptedVault` 每读取 `4MB` 明文块进入 `SecureBuffer` 完成可选锁页 `zstd` 压缩与 `.lbvault` 块加密后，在当前分片循环 `defer` 内立即 `zeroizeNow()`；`ShortTermStreamCapability` 仅驻留内存并在流传输结束或锁屏零化时清空。
+- **Zeroize 时机**：`uploadEncryptedVault` / `uploadEncryptedVaultFromBuffer` 每读取或切片 `4MB` 明文块进入 `SecureBuffer` 完成可选锁页 `zstd` 压缩与 `.lbvault` 块加密后，在当前分片循环 `defer` 内立即 `zeroizeNow()`；`ShortTermStreamCapability` 仅驻留内存并在流传输结束或锁屏零化时清空。
 - **离线单元测试注入边界**：`VaultChunkTransferTests` 通过 Mock 流网关拦截请求头，断言 ① 全空间上传/历史版本下载/PR 候选下载/IM 附件换票下载 100% 携带 `X-LB-Capability` Header 且 URL Query 零敏感参数；② 模拟第 `3/8` 片断网后重连仅补传 `3..7` 片；③ 分片 `X-LB-Chunk-SHA384` 篡改 1 字节精准返回 `.chunkDigestMismatch`。

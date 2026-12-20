@@ -12,5 +12,5 @@
 2. `02-PostQuantumKEM-Contract.md` — `X25519 + ML-KEM-1024` 混合 KEM 与 Linux 桥接
 3. `03-SymmetricAEADAndEnvelope-Contract.md` — 一次性子密钥 AEAD、L2 `(connEpochNonce, streamKind, seq)` 信封与 L3 会话/空间纪元信封
 4. `04-LBVaultContainer-Contract.md` — `.lbvault` (`LBVE`) `29B` 物理块 AAD + `32KB` 偏移表分块流式读写器
-5. `05-MetadataPrivacyAndRatchet-Contract.md` — `256B/1KB` 分桶填充、`2B` 密钥指示符/4 槽位洗牌（`K_max = 2`）、`Argon2id` SAS、1v1 单向发送子链（`computeBlindedChainID` + NSE `peek`）与 `1 - u^N` 掩蔽轮换
+5. `05-MetadataPrivacyAndRatchet-Contract.md` — `256B/1KB` 分桶填充、`2B` 密钥指示符/4 或 8 槽位洗牌（`K_max = 2`，`<= 8` 台设备）、`Argon2id` SAS、1v1 单向发送子链（`computeBlindedChainID` + NSE `peek`）与 `1 - u^N` 掩蔽轮换
 6. `06-SecureCompressionPipeline-Contract.md` — `CompressedSecurePayload`、锁页 `zstd` 实时/分块压缩、解压炸弹防护与密文域外层 `zstd --ultra` 冷备归档

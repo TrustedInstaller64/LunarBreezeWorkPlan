@@ -63,11 +63,24 @@ public protocol DriveSpaceOperating {
     func permanentlyDelete(fileID: Int64) async throws(DriveClientError)
 
     /// 分片加密上传至暂存租约（chunks/init -> PUT chunks/{uploadSessionID}/{idx} -> complete）：
-    /// 全程通过轨道二申请 DriveChunkStateDTO 维护 uploadSessionID 租约，并在轨道三 PUT 请求注入短期 X-LB-Capability Header（exp <= 300s，临期自动续签）与 X-LB-Chunk-SHA384 Header，返回已封尾的租约状态供新文件落库、sync-cas 升版或创建冲突 PR 原子消费。
+    /// 全程先通过写前脏纪元检查并用 SpaceEpochKey 封装 encryptedMetaBlob，再经轨道二申请 DriveChunkStateDTO 维护 uploadSessionID 租约，在轨道三 PUT 请求注入短期 X-LB-Capability Header（exp <= 300s，临期自动续签）与 X-LB-Chunk-SHA384 Header，返回已封尾的租约状态供新文件落库、sync-cas 升版或创建冲突 PR 原子消费。
     func stageEncryptedVaultUpload(
-        plaintextBufferOrFileURL: URL,
+        localPlaintextURL: URL,
         space: DriveSpaceType,
         deptID: Int64?,
+        parentFolderID: Int64?,
+        expectedBaseVersion: Int?,
+        freshFileKey: borrowing SecureBuffer,
+        onProgress: @Sendable (ChunkTransferProgress) -> Void
+    ) async throws(DriveClientError) -> DriveChunkStateDTO
+
+    /// 纯锁页内存零落盘分片加密上传至暂存租约（支撑端侧三路合并/PR 合成/压缩包重打包结果零明文落盘直接获取已封尾的 uploadSessionID 租约）。
+    func stageEncryptedVaultBufferUpload(
+        plaintext: borrowing SecureBuffer,
+        space: DriveSpaceType,
+        deptID: Int64?,
+        parentFolderID: Int64?,
+        expectedBaseVersion: Int?,
         freshFileKey: borrowing SecureBuffer,
         onProgress: @Sendable (ChunkTransferProgress) -> Void
     ) async throws(DriveClientError) -> DriveChunkStateDTO
@@ -88,5 +101,5 @@ public protocol DriveSpaceOperating {
 - **隐藏空间隔离与目录无环不变量**：`listFiles` 对 `.wikiMedia / .imAttachment / .imEphemeralAttachment` 恒在本地前置抛出 `.hiddenSpaceDirectBrowseForbidden`；`moveItem` 禁止跨 `DriveSpaceType` 或移入子孙节点。
 
 ## 零明文清零责任与可测试注入点
-- **Zeroize 时机**：`stageEncryptedVaultUpload` / `enqueueEncryptedUpload` 为每个新文件生成的随机 `32B FileKey` 与 `zstd` 块压缩缓冲全程驻留于 `SecureBuffer`，在用 `SpaceEpochKey` 封装完 `encryptedMetaBlob` 并封尾分片流后的 `defer` 块内立即 `zeroizeNow()`；解密出的目录树文件名仅注入锁页 `ProtectedMemorySearchIndex`（锁屏 `< 5ms` 零化）。
+- **Zeroize 时机**：`stageEncryptedVaultUpload` / `stageEncryptedVaultBufferUpload` / `enqueueEncryptedUpload` 为每个新文件生成的随机 `32B FileKey` 与 `zstd` 块压缩缓冲全程驻留于 `SecureBuffer`，在用 `SpaceEpochKey` 封装完 `encryptedMetaBlob` 并封尾分片流后的 `defer` 块内立即 `zeroizeNow()`；解密出的目录树文件名仅注入锁页 `ProtectedMemorySearchIndex`（锁屏 `< 5ms` 零化）。
 - **离线单元测试注入边界**：`DriveSpaceAndChunkUploadTests` 注入 Mock `EncryptedTransporting` 与 `FileChunkTransferring`，断言 ① 空间处于 `rotationRequired = true` 时上传文件必先触发 `SpaceEpoch` 旋转与 `cold-backup/append-cas`；② 全部 `PUT /api/drive/chunks/{uploadSessionID}/{idx}` 请求头 100% 携带 `X-LB-Capability` 与 `X-LB-Chunk-SHA384` 且 URL Query 零敏感令牌；③ 锁屏零化世代号递增时正在上传的分片流立即中止抹零。

@@ -26,10 +26,11 @@ public protocol DriveShareAndVersioning {
         onProgress: @Sendable (ChunkTransferProgress) -> Void
     ) async throws(DriveClientError) -> DriveFileDTO
 
-    /// 回滚至历史版本：因 29B 物理块级 AAD 仅绑定不可变 storageBlobUUID 解耦逻辑版本号，支持零错位恢复或以当前最新 SpaceEpochKey 重封元数据晋升为新头版。
+    /// 回滚至历史版本：因 29B 物理块级 AAD 仅绑定不可变 storageBlobUUID 解耦逻辑版本号，客户端先校检当前干净空间纪元并将目标历史版本的 FileKey 以当前最新 SpaceEpochKey 重封为 rewrappedEncryptedMetaBlob，连同 expectedCurrentVersion 乐观锁提交服务端 CAS 晋升为新头版（零错位恢复且跨纪元 100% 可解）。
     func restoreVersion(
         fileID: Int64,
-        versionID: Int64
+        targetVersionNo: Int,
+        expectedCurrentVersion: Int
     ) async throws(DriveClientError) -> DriveFileDTO
 
     /// 全三层云盘（PERSONAL / DEPT / SHARED）统一 [L3 E2EE] 静态版本分享（服务端硬禁 WIKI_MEDIA / IM_* 建链，并在事务内精确固化指定 boundVersionNo 以防并发升版 TOCTOU 密钥错配）：

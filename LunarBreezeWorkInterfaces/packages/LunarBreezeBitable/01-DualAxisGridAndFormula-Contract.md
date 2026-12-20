@@ -32,7 +32,7 @@ public protocol BitableRecordOperating {
         timeZoneID: String,
         page: Int,
         pageSize: Int
-    ) async throws(BitableClientError) -> PageSlice<BitableRecordDTO>
+    ) async throws(BitableClientError) -> BitableProjectedQueryResult
 
     /// 新增或编辑公式列前调用 L0 FormulaEvaluating.validateSyntaxAndDAG，拦截深度 > 32 与跨列循环引用。
     func validateFormulaField(

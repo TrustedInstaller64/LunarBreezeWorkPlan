@@ -4,7 +4,7 @@
 - `InviteAtomicActivationService.swift` — 单事务原子核验 `(username, inviteCode)`、绑定 Passkey、写入 `(master_signing_pub, cold_backup_kem_pub, encrypted_key_backup)` 与首台设备激活器
 - `WebAuthnCeremonyActor.swift` — 注册/登录/重绑 Challenge 签发（`120s` 单次有效）、COSE 公钥/`sign_count` 防克隆验签与多 Passkey 凭证生命周期管理器
 - `ColdBackupAndDualFactorRecoveryService.swift` — `key_backup_version` 乐观锁 CAS 增量冷备追加、「管理员 `15min` 一次性恢复码 + 24 词主钥挑战签名」双因子重绑 Passkey 及无 24 词递增 `identity_generation` 强制重置服务
-- `AuthPasskeyController.swift` — `/api/auth/invite/*`、`/api/auth/passkey/*`、`/api/auth/cold-backup/*` 与 `/api/auth/recovery/*` 路由装配
+- `AuthPasskeyController.swift` — `/api/auth/invite/*`、轨道一 0-RTT `/api/auth/passkey/assertion/*`、轨道二已登录 `/api/auth/passkey/credentials*`、`/api/auth/cold-backup/*` 与 `/api/auth/recovery/*` 路由装配
 
 ## Swift 6 公开接口契约
 ```swift
@@ -45,7 +45,7 @@ public protocol PasskeyAuthenticating: Sendable {
         _ request: AtomicInviteActivationRequestDTO
     ) async throws(ServerAuthError) -> IssuedSessionBootstrapDTO
 
-    /// Passkey 登录挑战与断言验签（强校验 sign_count 单调递增防验证器克隆，返回 IssuedSessionBootstrapDTO 供客户端注入轨道二会话双钥）。
+    /// Passkey 登录挑战与断言验签（前置不变量强校验 `user.status == .active && device.revoked_at == nil` 阻断停用用户或已吊销设备凭未删除 Passkey 凭证继续登录，否则抛 `.accountDisabledOrLocked` / `.deviceNotFoundOrUnauthorized`；同时强校验 `sign_count` 单调递增防验证器克隆，返回 IssuedSessionBootstrapDTO 供客户端注入轨道二会话双钥）。
     func beginPasskeyAssertionChallenge(username: String?) async throws(ServerAuthError) -> Data
     func verifyAssertionAndIssueSession(
         _ assertion: PasskeyAssertionPayload,
@@ -87,7 +87,7 @@ public protocol PasskeyAuthenticating: Sendable {
 ## 前置条件与安全不变量
 - **单事务零孤儿号不变量**：`activateAccountAtomically` 中任一步（邀请码哈希失配、WebAuthn 验签失败、`masterSigningPublicKey.count != 32` 或首设备证书签名无效）均整事务原子回滚，邀请码保持未消耗状态。
 - **双因子缺一不可重绑不变量**：仅凭管理员签发的 `15min` 一次性恢复码而无 24 词派生的 `MasterSigningPrivateKey` 有效签名，**100% 无法执行 `rebindPasskeyWithDualFactor` 冒用原身份公钥**（防内部管理员单点接管员工 E2EE 身份）；若走 `forceResetIdentityWithoutMnemonic`，则 `identity_generation` 必然递增，全公司联系人在密码学层立即可见黄牌身份变更告警。
-- **防克隆与冷备 CAS 不变量**：验证器 `sign_count > 0` 且 `incomingCount <= storedCount` 必抛 `.clonedAuthenticatorDetected`；`appendColdBackupFrameCAS` 必须以 `WHERE id = $1 AND key_backup_version = $2` 原子 CAS 更新，杜绝双端同时入群静默覆盖密钥帧。
+- **停用/吊销阻断、防克隆与冷备 CAS 不变量**：`verifyAssertionAndIssueSession` 在颁布会话前必须强校验 `user.status == .active && device.revoked_at == nil`，严禁停用账户或已吊销设备凭未删 Passkey 凭证继续登录；验证器 `sign_count > 0` 且 `incomingCount <= storedCount` 必抛 `.clonedAuthenticatorDetected`；`appendColdBackupFrameCAS` 必须以 `WHERE id = $1 AND key_backup_version = $2` 原子 CAS 更新，杜绝双端同时入群静默覆盖密钥帧。
 
 ## 零明文清零责任与可测试注入点
 - **Zeroize 时机**：`inviteCode`、`recoveryCode` 及刚派生的 L2 双向会话密钥在完成常数时间 `SHA-384` 比对或写入会话存储的同一栈帧 `defer` 内立即 `zeroizeNow()`。

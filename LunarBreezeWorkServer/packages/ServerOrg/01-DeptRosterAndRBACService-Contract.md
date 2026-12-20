@@ -120,7 +120,7 @@ public protocol OrgAndDirectoryManaging: Sendable {
         targetUserID: Int64
     ) async throws(ServerOrgError) -> SecureBuffer
 
-    /// 查询成员全部未吊销标准设备证书权威目录快照（附服务端权威 snapshotEpochMs 供旋转 CAS 校验 dirty_since_epoch_ms 防并发吊销盲槽 TOCTOU；硬性排除 revoked_at != nil 与 keyUsage == .systemBotOnly）。
+    /// 查询成员全部未吊销标准设备证书权威目录快照（snapshotEpochMs 取自只读事务提交可见之后的单调服务端毫秒时间戳，供旋转 CAS 严格小于 `dirty_since_epoch_ms < snapshotEpochMs` 校验防御同毫秒并发吊销/调岗 TOCTOU；硬性排除 revoked_at != nil 与 keyUsage == .systemBotOnly）。
     func listActiveVerifiedDevices(
         forUserIDs userIDs: [Int64]
     ) async throws(ServerOrgError) -> VerifiedDeviceDirectorySnapshotDTO

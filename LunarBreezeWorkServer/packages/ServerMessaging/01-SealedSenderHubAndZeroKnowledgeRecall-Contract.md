@@ -30,6 +30,7 @@ public enum ServerMessagingError: Error, Sendable, Equatable {
     case temporaryChatDisabledByEnterprisePolicy
     case operationForbiddenInTemporaryChat
     case unauthorizedTemporaryChatTermination
+    case invalidEphemeralAttachmentBinding
 }
 
 // 跨网盲化消息投递 DTO（BlindMessageSubmission）已统一归口至 L0 LunarBreezeModels。
@@ -64,16 +65,29 @@ public protocol PersistentConversationManaging: Sendable {
         epochMillis: Int64
     ) async throws(ServerMessagingError) -> ConversationDTO
 
-    /// 邀请新成员入持久群：在 session.rowWriteLockClause 下校验群主/管理员资格并校验新成员无 systemBotOnly 受限设备，同事务推进纪元写入全员 4/8 槽位信封。
+    /// 邀请新成员入持久群：在 session.rowWriteLockClause 下校验群主/管理员资格并校验新成员无 systemBotOnly 受限设备，
+    /// 强验 current_epoch == expectedPreviousEpoch && (dirty_since_epoch_ms == nil || dirty_since_epoch_ms! < directorySnapshotEpochMs) 阻断并发吊销设备导致盲槽重加密 TOCTOU，
+    /// 同事务推进纪元至 expectedPreviousEpoch + 1、写入全员 4/8 槽位信封并同步清零 rotation_required = FALSE, dirty_since_epoch_ms = NULL（失配立即回滚抛 .epochCASConflict）。
     func addGroupMembers(
         caller: AuthenticatedGatewayContext,
         conversationID: Int64,
         newMemberUserIDs: [Int64],
         expectedPreviousEpoch: UInt32,
+        directorySnapshotEpochMs: Int64,
         newEpochBlindTicketPubkey: Data,
         envelopesByMember: [UserFourSlotEnvelopeBatch],
         epochMillis: Int64
     ) async throws(ServerMessagingError) -> UInt32
+
+    /// 更新持久群加密群公告：仅限持久群（type == .group）群主/管理员，且 im_conversation.rotation_required == false、current_epoch == expectedEpoch 时在 rowWriteLockClause 下更新 encryptedAnnouncement（[L3 E2EE]），返回更新后的 ConversationDTO；
+    /// 若命中脏纪元抛 .epochRotationRequired，若非持久群抛 .operationForbiddenInTemporaryChat，若非群主/管理员抛 .groupAdminPermissionRequired，若纪元失配抛 .staleConversationEpoch。
+    func updateGroupAnnouncement(
+        caller: AuthenticatedGatewayContext,
+        conversationID: Int64,
+        expectedEpoch: UInt32,
+        encryptedAnnouncement: Data,
+        epochMillis: Int64
+    ) async throws(ServerMessagingError) -> ConversationDTO
 
     /// 移除持久群成员：在 session.rowWriteLockClause 同事务内物理删除目标 im_member 行，并立即置位 im_conversation.rotation_required = TRUE, dirty_since_epoch_ms = epochMillis，阻断旧纪元后续发信。
     func removeGroupMember(
@@ -93,7 +107,8 @@ public protocol PersistentConversationManaging: Sendable {
 
 public protocol BlindMessageIngesting: Sendable {
     /// 发信前置强验：① caller.userID 属于活跃 im_member；② im_conversation.rotation_required == false（若为 true 立即抛 .epochRotationRequired 返 409）；③ keyEpoch == current_epoch 且 recallCommitmentSHA384.count == 48；
-    /// 支持 1v1 禁撤回控制帧 OuterBlindFrameKind.sealedSenderChainInit、blinded_chain_id SMALLINT 与经异或掩码后的 ratchet_chain_index BIGINT 落库并跨节点广播，落盘 0 sender_id！
+    /// ④ 若目标会话非 TEMPORARY_* 却携带非空 submission.ephemeralAttachmentUUIDs，立即拦截抛 .invalidEphemeralAttachmentBinding；若为 TEMPORARY_* 且携带非空 ephemeralAttachmentUUIDs，同事务强验其属 IM_EPHEMERAL_ATTACHMENT 且仅绑定至当前 conversationID（禁止跨临时会话借刀误删他人附件）。
+    /// 支持 1v1 禁撤回控制帧 OuterBlindFrameKind.sealedSenderChainInit、blinded_chain_id INT 与经异或掩码后的 ratchet_chain_index BIGINT 落库并跨节点广播，落盘 0 sender_id！
     /// 若目标会话为 TEMPORARY_*，按会话强量纲 temporary_idle_timeout_sec 滑动续期 temporary_expires_at = epochMillis + timeoutSec * 1000。
     func ingestBlindMessage(
         caller: AuthenticatedGatewayContext,
@@ -121,7 +136,8 @@ public protocol BlindMessageIngesting: Sendable {
 
 ## 前置条件与安全不变量
 - **脏纪元写屏障不变量（`LB-EPOCH-DIRTY-409`）**：凡因成员移除、员工停用或设备吊销置位 `im_conversation.rotation_required == true` 的会话，`ingestBlindMessage` 必须在首步拦截并抛出 `.epochRotationRequired`（HTTP `409`），直至在线客户端成功调用 `rotateEpochCAS` 轮换至新纪元并清零脏位。
-- **1v1 单向发送子链防断链与零发言图谱不变量**：`ingestBlindMessage` 校验完活跃 `im_member` 后即刻丢弃 `caller.userID`，以 `HLCInt64IDGenerator` 预生 `Int64` 主键写入无 `sender_id` 列的 `im_message`（`blindedChainID` 以 `Int16(bitPattern:)` 无损存入 `blinded_chain_id SMALLINT`）；`outer_frame_kind == .sealedSenderChainInit` 的子链种子帧被 `recallMessageZeroKnowledge` 100% 抛出 `.controlFrameRecallForbidden` 硬性拒撤，防止恶意撤回导致对端后续链棘轮永久失步。
+- **1v1 单向发送子链防断链与零发言图谱不变量**：`ingestBlindMessage` 校验完活跃 `im_member` 后即刻丢弃 `caller.userID`，以 `HLCInt64IDGenerator` 预生 `Int64` 主键写入无 `sender_id` 列的 `im_message`（`blindedChainID` 以 `Int(blindedChainID)` 零扩展无损存入 `blinded_chain_id INT`，消除 PG `INT2 >= 32768` 有符号溢出）；`outer_frame_kind == .sealedSenderChainInit` 的子链种子帧被 `recallMessageZeroKnowledge` 100% 抛出 `.controlFrameRecallForbidden` 硬性拒撤，防止恶意撤回导致对端后续链棘轮永久失步。
+- **临时附件跨会话隔离不变量**：`ingestBlindMessage` 强制拦截非 `TEMPORARY_*` 会话携带非空 `ephemeralAttachmentUUIDs`（抛 `.invalidEphemeralAttachmentBinding`），并在 `TEMPORARY_*` 会话落库同事务内校验并绑定所引用 `IM_EPHEMERAL_ATTACHMENT` UUID 唯一归属当前 `conversationID`，杜绝攻击者向自身临时会话注入其他临时会话附件 UUID 引发跨会话误删。
 - **活跃成员撤回双验与 `256B` 填充不变量**：已被移出 `im_member` 的前成员即使持有 `120s` 内的合法 `recallPreimage`，调用 `recallMessageZeroKnowledge` 亦 100% 抛 `.notConversationMember`；密文长度未对齐 `256B`（转发包 `1024B/4096B`）必抛 `.unalignedCiphertextBucket`。
 
 ## 零明文清零责任与可测试注入点

@@ -68,10 +68,11 @@ public protocol CRMContactManaging: Sendable {
         epochMillis: Int64
     ) async throws(ServerCRMError) -> CRMContactDTO
 
-    /// 编辑客户资料：在 session.rowWriteLockClause 下校验目标记录属于 callerScope 且 (row.owner_id == caller.userID || callerPerms.contains(.crmManage) || callerRoleCode == "ADMIN")；
+    /// 编辑客户资料：在 session.rowWriteLockClause 下校验目标记录属于 callerScope（其中 .selfOnly 与 .deptOnly 均强制校验 row.owner_dept_id == callerDeptID，.deptAndSub 校验 managedDeptIDs.contains(row.owner_dept_id)）且 (row.owner_id == caller.userID || callerPerms.contains(.crmManage) || callerRoleCode == "ADMIN")；
     /// 普通负责人编辑跟进信息时保持原固化 owner_dept_id 不变（即使该销售后续已调往新部门，若原部门不在其新 DataScope 内则无权再改，杜绝调岗带走商机）。
     func updateContact(
         caller: AuthenticatedGatewayContext,
+        callerDeptID: Int64,
         managedDeptIDs: Set<Int64>,
         callerRoleCode: String,
         callerPerms: Set<RBACPermission>,
@@ -88,9 +89,10 @@ public protocol CRMContactManaging: Sendable {
         epochMillis: Int64
     ) async throws(ServerCRMError) -> CRMContactDTO
 
-    /// 商机四阶段（LEAD -> FOLLOWING -> SIGNED -> ARCHIVED）快捷原子流转。
+    /// 商机四阶段（LEAD -> FOLLOWING -> SIGNED -> ARCHIVED）快捷原子流转（同样在写锁下按 callerDeptID / managedDeptIDs / callerScope 强校验 row.owner_dept_id 归属）。
     func transitionContactStage(
         caller: AuthenticatedGatewayContext,
+        callerDeptID: Int64,
         managedDeptIDs: Set<Int64>,
         callerRoleCode: String,
         callerPerms: Set<RBACPermission>,
@@ -100,8 +102,10 @@ public protocol CRMContactManaging: Sendable {
         epochMillis: Int64
     ) async throws(ServerCRMError) -> CRMContactDTO
 
+    /// 删除客户资料（写锁下按 callerDeptID / managedDeptIDs / callerScope 闭合 .selfOnly 与 .deptOnly 的 row.owner_dept_id == callerDeptID 调岗隔离校验）。
     func deleteContact(
         caller: AuthenticatedGatewayContext,
+        callerDeptID: Int64,
         managedDeptIDs: Set<Int64>,
         callerRoleCode: String,
         callerPerms: Set<RBACPermission>,

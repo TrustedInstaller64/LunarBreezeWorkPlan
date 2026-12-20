@@ -84,10 +84,12 @@ public protocol DriveLocalSyncAndPRReviewing {
     ) async throws(DriveClientError) -> DriveFileDTO
 
     /// 模式 ②（桌面 + 移动端通用整版采纳或驳回）：
-    /// 因 .lbvault 的 29B 物理块 AAD 仅绑定不可变 storageBlobUUID 解耦逻辑版本号，整版采纳 PR 时审核端先以 pr.spaceEpoch 解封 pr.prEncryptedMetaBlob 取出候选 FileKey 并用当前空间最新干净 SpaceEpochKey 重封为 mergedEncryptedMetaBlob 提交，服务端对 prHeadStorageUUID 执行 O(1) 物理指针切换晋升为新主版本（免重传整包大文件且跨纪元轮换 100% 可解）。
+    /// 因 .lbvault 的 29B 物理块 AAD 仅绑定不可变 storageBlobUUID 解耦逻辑版本号，整版采纳 PR 时审核端先校验 expectedCurrentHeadVersion 防审核期间主分支并发升版盲覆，再以 pr.spaceEpoch 解封 pr.prEncryptedMetaBlob 取出候选 FileKey 并用当前空间最新干净 SpaceEpochKey（mergedSpaceEpoch）重封为 mergedEncryptedMetaBlob 提交，服务端对 prHeadStorageUUID 执行 O(1) 物理指针切换晋升为新主版本（免重传整包大文件且跨纪元轮换 100% 可解）。
     func resolvePRWholeDecision(
         prID: Int64,
         acceptPRWholeFile: Bool,
+        expectedCurrentHeadVersion: Int,
+        mergedSpaceEpoch: UInt32?,
         mergedEncryptedMetaBlob: Data?,
         reviewNote: String
     ) async throws(DriveClientError) -> DrivePullRequestDTO

@@ -59,8 +59,8 @@ public protocol DevicePairingApproving {
 ## 前置条件与安全不变量
 - **零跨网 DTO 私定不变量**：`ParsedPairingQR` 与 `PairingSessionDTO` 100% 引用自 `nonisolated` L0 `LunarBreezeModels`，本包严禁重定义任何跨网 `Codable` 结构。
 - **`300s` 两阶段 `ACK` 幂等防半残不变量**：配对会话 TTL 硬锁定为 `PairingSessionDTO.defaultTTLSeconds = 300`（`300s`）；服务端在收到子设备 `POST /api/auth/pairing/ack` 前将状态保留在 `.claimed` 而不提前抹除 `pqKeyBundleCiphertext`，确保子设备弱网重试可幂等恢复，仅在本地密钥归档落盘校验通过并发送 `ACK` 后才置为 `.consumed` 彻底擦除。
-- **全域密钥完备移交不变量**：主设备移交的压缩归档包必须完整涵盖活跃 IM `EpochKey`、`SHARED / DEPT / PERSONAL` 历代云盘 `SpaceEpochKey` 及 `PersonalDriveRootKey`，确保新授权子设备历史会话与全三层 `[L3 E2EE]` 云盘开箱可读。
+- **全域密钥完备移交不变量**：主设备移交的压缩归档包必须完整涵盖活跃 IM `EpochKey`、`SHARED / DEPT / PERSONAL` 历代云盘 `SpaceEpochKey`、`PersonalDriveRootKey` 及 `accountRecallMasterSeed`，确保新授权子设备历史会话、全三层 `[L3 E2EE]` 云盘与单向撤回承诺/预像校验能力开箱可读。
 
 ## 零明文清零责任与可测试注入点
 - **Zeroize 时机**：`Argon2id` `16MiB` 锁页工作矩阵、主设备端组装的全域明文密钥归档 `SecureBuffer`、以及子设备端的临时 `HybridKEMKeyPair` 私钥，必须在封装出站或落盘回传 `ACK` 的同一作用域 `defer` 内立即 `zeroizeNow()`。
-- **离线单元测试注入边界**：注入虚拟时钟、生物识别 Mock 与模拟中途断网的 `EncryptedTransporting` Mock，断言 ① 篡改 `ParsedPairingQR.tempPublicKey` 任一比特导致 7-Emoji SAS 剧变并被拦截；② 子设备首次 `consume` 后模拟落盘前崩溃未发 `ACK`，重启重调 `consumeAndAcknowledgePairingBundle` 仍能无损取回全域密钥包并在 `ACK` 后变为 `.consumed`。
+- **离线单元测试注入边界**：注入虚拟时钟、生物识别 Mock 与模拟中途断网的 `EncryptedTransporting` Mock，断言 ① 篡改 `PairingInitRequestDTO.tempPublicKey` 任一比特导致 7-Emoji SAS 剧变并被拦截；② 子设备首次 `consume` 后模拟落盘前崩溃未发 `ACK`，重启重调 `consumeAndAcknowledgePairingBundle` 仍能无损取回全域密钥包并在 `ACK` 后变为 `.consumed`。

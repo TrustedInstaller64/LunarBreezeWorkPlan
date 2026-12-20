@@ -295,4 +295,4 @@ public enum RBACPolicyEvaluator: Sendable {
 
 ## 零明文清零责任与可测试注入点
 - **Zeroize 时机**：`AtomicInviteActivationRequestDTO.inviteCode`、`ColdRecoveryRebindRequestDTO.adminOneTimeRecoveryCode` 及 `IssuedSessionBootstrapDTO` 中的 `c2sKey32B / s2cKey32B` 在解封转入锁页 `SecureBuffer` 后同一栈帧内立即清零传输缓冲。
-- **离线单元测试注入边界**：`IdentityAndRBACModelTests` 参数化遍历 4 级 `DataScope` 与 10 项 `RBACPermission` 子集组合，验证越权组合 100% 拦截及 `ParsedPairingQR.canonicalTranscript` 确定性字节编码。
+- **离线单元测试注入边界**：`IdentityAndRBACModelTests` 参数化遍历 4 级 `DataScope` 与 10 项 `RBACPermission` 子集组合，验证越权组合 100% 拦截及 `PairingInitRequestDTO.canonicalTranscript` 确定性字节编码。
