@@ -6,9 +6,10 @@
 - `DeterministicBucketPadder.swift` — ISO/IEC 7816-4（`0x80` + `0x00*`）常数时间确定性分桶填充与去填充器
 - `EncryptedKeyIndicator.swift` — `2-Byte` 加密密钥指示符（`ki` / `dk_i`）计算与 4 槽位随机诱饵补齐洗牌器
 - `Argon2idSASGenerator.swift` — `Argon2id(16MiB, ops=2)` 内存硬哈希派生器与 7-Emoji（42-bit）双端视觉短认证串（SAS）
-- `SymmetricChainRatchet.swift` — 1v1 私聊纪元内 `HKDF-SHA384` 逐条前向保密（Per-Message PFS）对称链棘轮
+- `SymmetricChainRatchet.swift` — 1v1 私聊每设备自生单向发送子链（`HKDF-SHA384` Per-Message PFS + iOS NSE 只读 `peek`）
+- `BlindedSenderChainIndicator.swift` — 1v1 外层 `2B` 动态盲化子链指示符计算器与免步进表态增量键派生器
 - `MaskedRotationSchedule.swift` — 统计掩蔽设备数的去中心化轮换时间偏移计算器（$\varepsilon = -1\text{h} + 2\text{h}(1 - u^N)$）
-- `BlindedUploadSigner.swift` — `.lbvault` 独立对象存储网关租户盲化公钥派生与三头（`X-LB-Blind-*`）无状态签名器
+*(注：原 `BlindedUploadSigner.swift` / `X-LB-Blind-*` 已按 `C-ADR-12` & `S-ADR-12` 彻底废除，全数据面统一收敛为 `X-LB-Capability` 短期流票据。)*
 
 ## Swift 6 公开接口契约
 ```swift
@@ -33,8 +34,19 @@ public struct ShuffledDeviceEnvelopeSlot: Codable, Sendable, Equatable {
     public let pqEnvelopeBlob: Data   // 恒定长度 1.65KB 槽位载荷
 }
 
+/// 单名成员的 4 槽位整数倍洗牌信封批次（L0 跨端同源共享：供 IM 会话纪元与全云盘 [L3 E2EE] 空间纪元共同复用，消除业务包横向依赖）。
+public struct UserFourSlotEnvelopeBatch: Codable, Sendable, Equatable {
+    public let recipientUserID: Int64
+    /// 长度恒为 4 的正整数倍（真实活跃设备槽位 + CSPRNG 等长诱饵槽位洗牌）。
+    public let shuffledSlots: [ShuffledDeviceEnvelopeSlot]
+    public init(recipientUserID: Int64, shuffledSlots: [ShuffledDeviceEnvelopeSlot])
+}
+
 public enum EncryptedKeyIndicatorCodec: Sendable {
     public static let slotGroupMultiple = 4
+    /// 单用户最大洗牌桶倍数 K_max = 2（即单用户最多 8 个洗牌槽位 / 硬上限 8 台活跃设备，防大群写放大与 NSE OOM）。
+    public static let maxSlotGroupsKMax = 2
+    public static let maxActiveDevicesPerUser = 8
 
     public static func computeIndicator(
         ephemeralX25519Pub: Data,
@@ -42,7 +54,7 @@ public enum EncryptedKeyIndicatorCodec: Sendable {
         sharedHint: borrowing SecureBuffer
     ) -> UInt16
 
-    /// 将真实设备信封补齐至 4 的整数倍CSPRNG随机诱饵槽位并 Fisher-Yates 洗牌。
+    /// 将真实设备信封（1..8 台）补齐至 4 或 8 个槽位并 Fisher-Yates 洗牌；超过 8 台直接抛出 .invalidKeyLength。
     public static func padAndShuffleToFourSlotBuckets(
         realSlots: [ShuffledDeviceEnvelopeSlot]
     ) throws(CryptoError) -> [ShuffledDeviceEnvelopeSlot]
@@ -85,6 +97,51 @@ public struct SymmetricChainRatchetState: ~Copyable, @unchecked Sendable {
     public init(initialChainSeed: borrowing SecureBuffer) throws(CryptoError)
     public mutating func nextSendingKey() throws(CryptoError) -> RatchetedMessageKey
     public mutating func deriveReceivingKey(targetIndex: UInt32, skipMode: Bool) throws(CryptoError) -> SecureBuffer
+    /// 专供 iOS NotificationServiceExtension 后台只读解密通知预览：严禁推进或擦除持久化主棘轮链状态！
+    public func peekReceivingKey(targetIndex: UInt32) throws(CryptoError) -> SecureBuffer
+}
+
+/// 1v1 每设备自生单向发送子链动态盲化指示符、外层序号反聚类掩码、免步进互动键与完整 48B 盐化抗量子撤回承诺原语。
+public enum BlindedSenderChainIndicator: Sendable {
+    /// Truncate16(HMAC-SHA384(EpochKey, "LB-CHAIN-ID" || chainSalt16B || UInt32BE(ratchetChainIndex)))：无密钥者不可跨消息聚类发送设备。
+    public static func computeBlindedChainID(
+        epochKey: borrowing SecureBuffer,
+        chainSalt16B: Data,
+        ratchetChainIndex: UInt32
+    ) throws(CryptoError) -> UInt16
+
+    /// 1v1 外层序号双向对称异或掩码：rawOrMaskedIndex ^ Truncate32(HMAC-SHA384(EpochKey, "LB-CHAIN-IDX-MASK" || clientMessageUUID))，彻底阻断 DBA 按明文单调递增序号聚类多台发送设备。
+    public static func maskOrUnmaskRatchetChainIndex(
+        rawOrMaskedIndex: UInt32,
+        epochKey: borrowing SecureBuffer,
+        clientMessageUUID: UUID
+    ) throws(CryptoError) -> UInt32
+
+    /// 表态增量帧（SEALED_REACTION_DELTA）专用免步进控制子密钥，避免高频点赞挤爆 128 乱序跳号窗口。
+    public static func deriveStatelessReactionKey(
+        epochKey: borrowing SecureBuffer,
+        clientMessageUUID: UUID
+    ) throws(CryptoError) -> SecureBuffer
+}
+
+/// 零知识盲撤回双层域分离盐化原语（完整 48B SHA-384 零截断，抗 Grover 量子原像强度 192-bit，超越 AES-256 的 128-bit 量子基线）。
+public enum ZeroKnowledgeRecallCrypto: Sendable {
+    public static let preimageByteCount = 32
+    public static let commitmentByteCount = 48
+
+    /// 每消息独立 32B 原像：HMAC-SHA384(key: accountRecallMasterSeed32B, "LB-RECALL-PREIMAGE-V1" || Int64BE(conversationID) || clientMessageUUID)[0..<32]。
+    public static func deriveMessageRecallPreimage(
+        accountRecallMasterSeed32B: borrowing SecureBuffer,
+        conversationID: Int64,
+        clientMessageUUID: UUID
+    ) throws(CryptoError) -> SecureBuffer
+
+    /// 完整 48B 盐化承诺：SHA384("LB-RECALL-COMMIT-V1" || Int64BE(conversationID) || clientMessageUUID || recallPreimage32B)。
+    public static func computeSaltedCommitmentSHA384(
+        conversationID: Int64,
+        clientMessageUUID: UUID,
+        recallPreimage32B: borrowing SecureBuffer
+    ) -> Data
 }
 
 /// 统计掩蔽关联设备数的轮换调度器：确保 N 台设备的 min(ε_1..ε_N) 严格同分布于 Unif[-1h, +1h]。
@@ -96,41 +153,14 @@ public enum MaskedRotationSchedule: Sendable {
         windowHalfWidthSeconds: Double
     ) -> Double
 }
-
-/// `.lbvault` 盲化公钥请求头无状态签名与验签契约（供对象存储网关零 user_id 访问日志鉴权）。
-public struct BlindStorageAuthHeaders: Sendable, Equatable {
-    public let blindPublicKeyHex: String // X-LB-Blind-Pubkey
-    public let timestampSeconds: Int64   // X-LB-Blind-Ts
-    public let signatureHex: String      // X-LB-Blind-Sig
-}
-
-public enum BlindedUploadAuthenticator: Sendable {
-    public static func signRequest(
-        deviceSigningSeed: borrowing SecureBuffer,
-        serverBlindingFactor: Data,
-        method: String,
-        normalizedPath: String,
-        lbveHeaderSHA384: Data,
-        timestampSeconds: Int64
-    ) throws(CryptoError) -> BlindStorageAuthHeaders
-
-    public static func verifyRequest(
-        headers: BlindStorageAuthHeaders,
-        allowedBlindedPublicKeys: Set<String>,
-        method: String,
-        normalizedPath: String,
-        lbveHeaderSHA384: Data,
-        nowSeconds: Int64,
-        toleranceSeconds: Int64
-    ) -> Bool
-}
 ```
 
 ## 前置条件与安全不变量
-- **填充顺序不变量**：所有 `[L3 E2EE]` 聊天载荷必须**先序列化内层信封 -> 执行 `DeterministicBucketPadder.pad(..., bucketSize: 256)` -> 再交由 `SubkeyAEADSealing.seal` 加密**；解密时先验证 AEAD Tag 通过后再执行常数时间 `unpad`。
-- **4 槽位恒长不变量**：`padAndShuffleToFourSlotBuckets` 输出数组长度恒满足 `count >= 4 && count % 4 == 0`，诱饵槽位的 `pqEnvelopeBlob` 必须取自 CSPRNG 且与合法 `ML-KEM-1024` 封装字节长度完全一致。
-- **棘轮单向不可逆不变量**：`nextSendingKey()` 推进至 `ChainKey_{n+1}` 的同一栈帧内，旧 `ChainKey_n` 必须立即清零；未达乱序跳号缓存超过 `maxOutOfOrderCachedKeys (128)` 或单向快进超过 `maxFastForwardSteps (16_384)` 直接拒绝抛出 `.ratchetWindowExceeded` 防内存与算力耗尽攻击。
-- **`1 - u^N` 统计同分布不变量**：`activeDeviceCount >= 1`；当 $u \in (0, 1)$ 由 `HMAC-SHA384(epochSeed, deviceUUID)` 确定性映射生成时，$N$ 台设备的最早触发偏移严格服从均匀分布 $\text{Unif}[-W, +W]$。
+- **填充顺序不变量**：所有 `[L3 E2EE]` 聊天载荷与服务端 L4 大 JSON 列必须**先序列化/压缩 -> 执行 `DeterministicBucketPadder.pad`（IM `256B`；转发包 `1KB/4KB`；L4 JSON `256B/1KB`）-> 再交由 AEAD 加密**；解密时先验证 AEAD Tag 通过后再常数时间 `unpad`。
+- **4/8 槽位配额不变量**：`1 <= realSlots.count <= 8`，`padAndShuffleToFourSlotBuckets` 输出长度仅可能为 `4` 或 `8`（`K_max = 2`），诱饵槽位取自 CSPRNG 且与合法 `ML-KEM-1024` 封装等长。
+- **1v1 设备自生单向发送链、掩码序号与碰撞试解不变量**：每台授权设备在纪元首次发信前必须先发送禁撤回控制帧 `SEALED_SENDER_CHAIN_INIT`（`EpochKey` 直封）广播本设备独立 `SenderChainSeed` 与 `chainSalt16B`；外层传输与落库的 `ratchetChainIndex` 必须经 `maskOrUnmaskRatchetChainIndex` 异或掩码；当 `16-bit` `blindedChainID` 命中多条候选子链（约 $0.18\%$ 生日碰撞）时，接收端必须先调用只读 `peekReceivingKey` 验证 AEAD Tag 通过后再调用 `deriveReceivingKey` 推进棘轮；`nextSendingKey()` 推进至 `ChainKey_{n+1}` 的同一栈帧内立即清零 `ChainKey_n`；跳号超 `128` 或快进超 `16_384` 抛出 `.ratchetWindowExceeded`；iOS NSE 仅允许调用 `peekReceivingKey`。
+- **完整 `48B` 盐化抗量子撤回承诺不变量**：`ZeroKnowledgeRecallCrypto.computeSaltedCommitmentSHA384` 输出恒为完整 **`48B` `SHA-384`（零截断，`192-bit` 抗 Grover 量子原像强度）**，严禁使用群共享 `EpochKey` 加密撤回凭证防群友越权撤回他人消息。
+- **`1 - u^N` 统计同分布不变量**：`activeDeviceCount >= 1`；当 $u \in (0, 1)$ 由 `HMAC-SHA384(epochSeed, deviceUUID)` 映射生成时，$N$ 台设备的最早触发偏移严格服从 $\text{Unif}[-W, +W]$。
 
 ## 零明文清零责任与可测试注入点
 - **Zeroize 时机**：`Argon2id` 的 `16MiB` 工作内存矩阵必须分配于 `mmap + mlock` 匿名受保护页并在派生返回前全量 `explicit_bzero` / `memset_s`；`SymmetricChainRatchetState` 销毁或纪元切换时清零当前链种子与全部跳号缓存键。

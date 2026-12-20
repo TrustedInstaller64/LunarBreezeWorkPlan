@@ -42,7 +42,10 @@ public protocol HybridKEMSealing: Sendable {
 }
 ```
 
-## 派生公式、不变量与测试契约
-- **抗降级混合公式**：`RootKey = HKDF-SHA384(IKM: SS_X25519 || SS_MLKEM1024, Salt: Random32B, Info: "LB-PQ-HYBRID-V1" || Pub_X25519 || SHA384(Pub_MLKEM))`。
-- **清零责任**：`SS_X25519` 与 `SS_MLKEM1024` 必须在派生完 `RootKey` 的同一作用域内立即 `zeroizeNow()`。
-- **可测试性**：`HybridKEMVectorTests` 必须同时在 macOS (`CryptoKit`) 与 Linux (`CCryptoBoringSSL`) 跑通固定 FIPS 203 互操作测试向量，验证篡改任一字节均抛出 `.kemDecapsulationFailed` 或派生出独立随机拒绝对话密钥。
+## 前置条件与安全不变量
+- **前置条件**：`x25519Raw.count == 32` 且 `mlkem1024Raw.count == 1568`（长度失配立即抛 `.invalidKeyLength`）；严禁降级至 `ML-KEM-768`。
+- **抗降级混合公式不变量**：`RootKey = HKDF-SHA384(IKM: SS_X25519 || SS_MLKEM1024, Salt: Random32B, Info: "LB-PQ-HYBRID-V1" || Pub_X25519 || SHA384(Pub_MLKEM))`，任何一侧共享秘密或公钥指纹被篡改必导出完全无关的 256-bit 密钥。
+
+## 零明文清零责任与可测试注入点
+- **Zeroize 时机**：`SS_X25519`、`SS_MLKEM1024` 及种子缓冲必须在派生完 `RootKey` 或构建完 `HybridKEMKeyPair` 的同一栈帧 `defer` 内立即 `zeroizeNow()`。
+- **离线单元测试注入边界**：支持注入确定性种子对 `(x25519Seed, mlkemSeed)`，`HybridKEMVectorTests` 同时在 macOS (`CryptoKit`) 与 Linux (`CCryptoBoringSSL`) 跑通固定 FIPS 203 互操作向量，断言篡改任一密文字节均导致后续 AEAD 解封精准抛出 `.authenticationTagMismatch`。
