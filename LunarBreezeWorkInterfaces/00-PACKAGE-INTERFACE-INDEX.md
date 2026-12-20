@@ -1,7 +1,7 @@
 # 00 · 全套 20 个独立 Package 接口规范导出总索引
 
-> **目录性质**：本目录（`<PLAN_REPO_ROOT>/LunarBreezeWorkInterfaces/`）是从 `LunarBreezeWorkClient` 单独导出的权威接口契约副本，供服务端架构设计与跨平台工程（Linux/Windows/Android）直接查阅。  
-> **双端同源提示**：其中 **L0 层 3 个独立包（`LunarBreezeCrypto`、`LunarBreezeModels`、`LunarBreezeEngines`）** 由客户端与 `LunarBreezeServer` 服务端 **100% 同源共享**。
+> **目录性质**：本目录（`<PLAN_REPO_ROOT>/LunarBreezeWorkInterfaces/`）是从 `LunarBreezeWorkClient` 单独导出的权威接口契约副本，并承载前后端线级通信契约 [`01-CLIENT-SERVER-WIRE-API-CONTRACT.md`](./01-CLIENT-SERVER-WIRE-API-CONTRACT.md) 与全栈 51 阶段原子串行研发路线图 [`02-FULLSTACK-STAGED-EXECUTION-ROADMAP.md`](./02-FULLSTACK-STAGED-EXECUTION-ROADMAP.md)，供服务端架构设计与跨平台工程（Linux/Windows/Android）直接查阅。  
+> **双端同源提示**：其中 **L0 层 3 个独立包（`LunarBreezeCrypto`、`LunarBreezeModels`、`LunarBreezeEngines`）** 由客户端与 `LunarBreezeServer` 服务端 **100% 同源共享**（全栈第 01~07 阶段分 7 个子阶段率先焊死）。
 
 ---
 

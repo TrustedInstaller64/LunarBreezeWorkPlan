@@ -80,28 +80,28 @@ Xcode 向导（`File -> New -> Package...` -> `MultiPlatform`）统一配置：
 - **Create Git repository on my Mac**：**❌ 不勾选（由 `LunarBreezePackages` 顶层唯一 `.git` 统一纳管，0 子 `.git` 嵌套）** | **Add to / Group**：**`LunarBreezeWork`**
 - **Manifest 基线**：`// swift-tools-version: 6.4`、Apple 包 `platforms: [.macOS(.v27), .iOS(.v27)]`、全包开启 `.enableUpcomingFeature("MemberImportVisibility")`、L2/L3 13 个 UI 包开启 `.defaultIsolation(MainActor.self)`
 
-| # | 独立文件夹名称 | 层级 | 默认并发隔离 | 首次申请阶段 | 直接本地包依赖 |
+| # | 独立文件夹名称 | 层级 | 默认并发隔离 | 首次申请/实施阶段 | 直接本地包依赖 |
 | :---: | :--- | :---: | :---: | :---: | :--- |
-| 01 | `LunarBreezeCrypto` | L0 | `nonisolated` | Phase 1 | 无（Linux 条件依赖 `swift-crypto`） |
-| 02 | `LunarBreezeModels` | L0 | `nonisolated` | Phase 1 | `Crypto` |
-| 03 | `LunarBreezeEngines` | L0 | `nonisolated` | Phase 1 | `Crypto`, `Models` |
-| 04 | `LunarBreezeVault` | L1 | `nonisolated` | Phase 1 | `Crypto`, `Models` |
-| 05 | `LunarBreezeStorage` | L1 | `nonisolated` | Phase 1 | `Crypto`, `Models`, `Engines`, `Vault` |
-| 06 | `LunarBreezeNetworking` | L1 | `nonisolated` | Phase 1 | `Crypto`, `Models`, `Vault`（Linux 条件依赖 `AsyncHTTPClient`） |
-| 07 | `LunarBreezeMediaVoice` | L1 | `nonisolated` | Phase 2 | `Crypto`, `Models`, `Vault` |
-| 08 | `LunarBreezeDesignSystem` | L2 | `MainActor` | Phase 1 | `Crypto`, `Models`, `MediaVoice` |
-| 09 | `LunarBreezeAuth` | L3 | `MainActor` | Phase 1 | `Crypto`, `Models`, `Vault`, `Storage`, `Networking`, `DesignSystem` |
-| 10 | `LunarBreezeOrg` | L3 | `MainActor` | Phase 1 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
-| 11 | `LunarBreezeSettings` | L3 | `MainActor` | Phase 4 | `Crypto`, `Models`, `Vault`, `Storage`, `Networking`, `DesignSystem` |
-| 12 | `LunarBreezeWorkspace` | L3 | `MainActor` | Phase 3 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
-| 13 | `LunarBreezeMessaging` | L3 | `MainActor` | Phase 2 | `Crypto`, `Models`, `Storage`, `Networking`, `MediaVoice`, `DesignSystem` |
-| 14 | `LunarBreezeApproval` | L3 | `MainActor` | Phase 3 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
-| 15 | `LunarBreezeBitable` | L3 | `MainActor` | Phase 4 | `Crypto`, `Models`, `Engines`, `Storage`, `Networking`, `DesignSystem` |
-| 16 | `LunarBreezeWiki` | L3 | `MainActor` | Phase 4 | `Crypto`, `Models`, `Engines`, `Storage`, `Networking`, `MediaVoice`, `DesignSystem` |
-| 17 | `LunarBreezeDrive` | L3 | `MainActor` | Phase 3 | `Crypto`, `Models`, `Engines`, `Storage`, `Networking`, `MediaVoice`, `DesignSystem` |
-| 18 | `LunarBreezeAttendance` | L3 | `MainActor` | Phase 3 | `Crypto`, `Models`, `Engines`, `Storage`, `Networking`, `DesignSystem` |
-| 19 | `LunarBreezeCalendar` | L3 | `MainActor` | Phase 3 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
-| 20 | `LunarBreezeCRM` | L3 | `MainActor` | Phase 4 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
+| 01 | `LunarBreezeCrypto` | L0 | `nonisolated` | 第 01~03 阶段 | 无（Linux 条件依赖 `swift-crypto`） |
+| 02 | `LunarBreezeModels` | L0 | `nonisolated` | 第 04~05 阶段 | `Crypto` |
+| 03 | `LunarBreezeEngines` | L0 | `nonisolated` | 第 06~07 阶段 | `Crypto`, `Models` |
+| 04 | `LunarBreezeVault` | L1 | `nonisolated` | 第 14~15 阶段 | `Crypto`, `Models` |
+| 05 | `LunarBreezeStorage` | L1 | `nonisolated` | 第 16~17 阶段 | `Crypto`, `Models`, `Engines`, `Vault` |
+| 06 | `LunarBreezeNetworking` | L1 | `nonisolated` | 第 18 阶段 | `Crypto`, `Models`, `Vault`（Linux 条件依赖 `AsyncHTTPClient`） |
+| 07 | `LunarBreezeMediaVoice` | L1 | `nonisolated` | 第 19 阶段 | `Crypto`, `Models`, `Vault` |
+| 08 | `LunarBreezeDesignSystem` | L2 | `MainActor` | 第 20~21 阶段 | `Crypto`, `Models`, `MediaVoice` |
+| 09 | `LunarBreezeAuth` | L3 | `MainActor` | 第 23 阶段 | `Crypto`, `Models`, `Vault`, `Storage`, `Networking`, `DesignSystem` |
+| 10 | `LunarBreezeOrg` | L3 | `MainActor` | 第 25 阶段 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
+| 11 | `LunarBreezeSettings` | L3 | `MainActor` | 第 27 阶段 | `Crypto`, `Models`, `Vault`, `Storage`, `Networking`, `DesignSystem` |
+| 12 | `LunarBreezeWorkspace` | L3 | `MainActor` | 第 48 阶段 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
+| 13 | `LunarBreezeMessaging` | L3 | `MainActor` | 第 29~30 阶段 | `Crypto`, `Models`, `Storage`, `Networking`, `MediaVoice`, `DesignSystem` |
+| 14 | `LunarBreezeApproval` | L3 | `MainActor` | 第 44 阶段 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
+| 15 | `LunarBreezeBitable` | L3 | `MainActor` | 第 42 阶段 | `Crypto`, `Models`, `Engines`, `Storage`, `Networking`, `DesignSystem` |
+| 16 | `LunarBreezeWiki` | L3 | `MainActor` | 第 36 阶段 | `Crypto`, `Models`, `Engines`, `Storage`, `Networking`, `MediaVoice`, `DesignSystem` |
+| 17 | `LunarBreezeDrive` | L3 | `MainActor` | 第 33~34 阶段 | `Crypto`, `Models`, `Engines`, `Storage`, `Networking`, `MediaVoice`, `DesignSystem` |
+| 18 | `LunarBreezeAttendance` | L3 | `MainActor` | 第 38 阶段 | `Crypto`, `Models`, `Engines`, `Storage`, `Networking`, `DesignSystem` |
+| 19 | `LunarBreezeCalendar` | L3 | `MainActor` | 第 40 阶段 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
+| 20 | `LunarBreezeCRM` | L3 | `MainActor` | 第 46 阶段 | `Crypto`, `Models`, `Storage`, `Networking`, `DesignSystem` |
 
 ---
 

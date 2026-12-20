@@ -12,7 +12,7 @@
 ## 1. 客户端核心定位与五大架构铁律
 
 1. **全平台 7 端客户端矩阵覆盖**：
-   - **Apple 原生族（Xcode Multiplatform）**：macOS `27.0+`（企业直发非沙盒 `Hardened Runtime` + Developer ID 公证 + Provisioning Profile）/ iOS & iPadOS `27.2+`（Phase 1~3 构建门禁聚焦 `macOS + iOS/iPadOS + Linux`，源码保留 `#if canImport(UIKit)` 暂挂起 `visionOS` 专属空间 UI）+ 同核签名伴侣 **`macOS CLI (lbw)`**；
+   - **Apple 原生族（Xcode Multiplatform）**：macOS `27.0+`（企业直发非沙盒 `Hardened Runtime` + Developer ID 公证 + Provisioning Profile）/ iOS & iPadOS `27.2+`（第 01~48 阶段 Apple 原生与 Linux CLI 主线构建门禁聚焦 `macOS + iOS/iPadOS + Linux`，源码保留 `#if canImport(UIKit)` 暂挂起 `visionOS` 专属空间 UI）+ 同核签名伴侣 **`macOS CLI (lbw)`**；
    - **跨平台桌面族**：**Windows GUI** + **Linux GUI**（`DesktopShell` · Tauri v2 + Rust `aws-lc-rs` 硬件加速，Linux 输出 `.deb` / `.rpm` / `.AppImage`）+ 同构 **`Linux CLI (lbw)`**（原生 Swift 6.4 编译，L1 四包通过 `#if canImport(SwiftData)` / `SQLite3` + `AsyncHTTPClient` 零 Apple 独占依赖编译）；
    - **移动跨平台族**：**Android** 原生壳（`AndroidShell` · JNI `aws-lc` + StrongBox，深度适配 Galaxy S26 Ultra `1440×3120` QHD+ 安全区与暗阶；多维表与 `DesktopShell` 统一消费服务端 `CellRecalcDeltaBatch` 权威增量回包）；
    - **免安装应急页**：仅限外部受控公开收集表单 `/form/:id`（Wasm SIMD `ML-KEM-1024` + `WebCrypto`，强制 `BigInt` 解析 `63-bit` HLC `Int64` 主键）。
@@ -33,7 +33,7 @@
 | **03** | `03-CLIENT-UIUX-AND-MULTIPLATFORM-SPEC.md` | Liquid Glass 审美铁律、DMA 阻断页、光栅化即焚气泡与防截屏表面、多维表/Wiki 深水区、`DesktopShell`（Win + Linux GUI）与 Android 壳 |
 | **04** | `04-CLIENT-CLI-AND-VOICE-STT-SPEC.md` | 同核 Ollama 风终端客户端（`lbw` · macOS + Linux）、GUI+CLI 双活协调器、全端本地离线 STT 与 `~/Downloads` 四道落盘护栏 |
 | **05** | `05-CLIENT-MODULAR-PACKAGES-AND-CODE-STYLE.md` | 20 个独立文件夹 Local Swift Packages 四层单向无环 DAG 拓扑、单功能单文件宪法、Xcode 向导统一参数、人工申请规程与 `MathAtlas` 编码规范 |
-| **06** | `06-CLIENT-ROADMAP-AND-VERIFICATION.md` | 客户端五阶段里程碑、20 个 Package 分批申请表、白版 Xcode 准入变更清单与客户端专属红队验收门禁 |
+| **06** | `06-CLIENT-ROADMAP-AND-VERIFICATION.md` | 客户端 51 阶段原子映射（全栈总纲见 `../LunarBreezeWorkInterfaces/02-FULLSTACK-STAGED-EXECUTION-ROADMAP.md`）、20 包与跨端壳分批申请表、白版 Xcode 准入变更单与客户端红队验收门禁 |
 | **07** | `07-CLIENT-PACKAGE-INTERFACE-INDEX.md` | 本目录 `./packages/` 下全部 **20 个独立 Package 文件夹（78 份分模块接口契约 `.md` 文件）** 总导航地图 |
 
 ---
@@ -46,9 +46,9 @@
 | :--- | :--- | :--- |
 | **工程格式与四顶层大仓包拓扑** | `project.xcproj`（Xcode `27.2` JSON 格式，`"kind": "folder"` 目录同步） | 薄壳主 Target（独立 `.git`，`SWIFT_VERSION = 6.0`，macOS `ENABLE_APP_SANDBOX = NO` + `Hardened Runtime`）挂载平级单一顶层 `.git` 组件仓 `../LunarBreezePackages/Shared/<3包>` 与 `../LunarBreezePackages/Client/<17包>`（**37 个独立 `Package.swift` 编译级无环 DAG，收敛为单一 `LunarBreezePackages` Git 仓，0 子 `.git` 嵌套**） |
 | **Bundle ID / Team** | `<ORG_IDENTIFIER>.LunarBreezeWork` / `DEVELOPMENT_TEAM = <APPLE_TEAM_ID>` / `Automatic` | 结合嵌入式 Provisioning Profile 支持非沙盒 Data Protection Keychain、CloudKit、App Groups、Passkeys 与内嵌签名 `LunarBreezeCLI` Helper |
-| **支持平台与版本** | `iphoneos`, `iphonesimulator`, `macosx`（源码保留 `#if canImport(UIKit)` 兼容 `xros`）<br>iOS `27.2` / macOS `27.0` | Phase 1~3 构建验收门禁锁定 `macOS 27.0 + iOS/iPadOS 27.2 + Linux Swift 6.4`；本机实测原生支持 `CryptoKit.MLKEM1024` 与 `SecureEnclave.MLKEM1024.PrivateKey` |
+| **支持平台与版本** | `iphoneos`, `iphonesimulator`, `macosx`（源码保留 `#if canImport(UIKit)` 兼容 `xros`）<br>iOS `27.2` / macOS `27.0` | 第 01~48 阶段主线构建验收门禁锁定 `macOS 27.0 + iOS/iPadOS 27.2 + Linux Swift 6.4`；本机实测原生支持 `CryptoKit.MLKEM1024` 与 `SecureEnclave.MLKEM1024.PrivateKey` |
 | **Swift 并发模型** | 工具链 Swift `6.4.2`、`SWIFT_VERSION = 6.0`、`SWIFT_APPROACHABLE_CONCURRENCY = YES`<br>`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`<br>`SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES` | 主 App 与 L2/L3 UI 包（13 个包）开启 `@MainActor` 默认隔离，**全部跨网 `Codable` DTO 100% 归口 `nonisolated` L0 `LunarBreezeModels`**；L0/L1 底座包（7 个包）保持 `nonisolated` / `actor` |
-| **Entitlements / Info.plist 现状** | `Info.plist` 已配齐 `月兔办公` 与全部 5 项硬件权限文案及 `remote-notification`；Entitlements 待填具体 CloudKit 容器、`application-groups`、`keychain-access-groups` 与 `associated-domains` | 详见 `06-CLIENT-ROADMAP-AND-VERIFICATION.md` 第 2 节 Phase 1 准入单 |
+| **Entitlements / Info.plist 现状** | `Info.plist` 已配齐 `月兔办公` 与全部 5 项硬件权限文案及 `remote-notification`；Entitlements 待填具体 CloudKit 容器、`application-groups`、`keychain-access-groups` 与 `associated-domains` | 详见 `06-CLIENT-ROADMAP-AND-VERIFICATION.md` 第 2 节准入单（第 23 阶段 `LunarBreezeWork` 最小壳落盘） |
 
 ---
 
@@ -79,9 +79,9 @@
   2. **Slab 锁页池与 `< 5ms` 抢占零化**：`SecureBuffer` 引入 `Atomic<Int>` 活跃读者计数（归零才切 `PROT_NONE`，根除并发 `SIGSEGV`），`<= 256B` 小密钥集中于 `64B` Canary 掩码 **Locked Slab Arena**；`PrekeyShieldPage` 由 `nonisolated Mutex` 托管，锁屏/挂起绕过 Actor 邮箱 `< 5ms` 同步清零并递增零化世代号（流式写盘转正前必验世代号）；iOS NSE 硬禁挂载 SwiftData。
   3. **光栅化渲染分层定案**：独立临时无痕会话与高敏凭据卡片 **100% 强制 `< 0.5ms` 光栅化即焚**；普通持久办公会话采用**基于 `SecureBuffer` 无 `String` 堆驻留的 `CoreText` 视图 + 防截屏表面 + `30s` 自清剪贴板 + 锁屏 `< 5ms` 清零**（兼顾零明文堆与日常选词体验）。
 - **C-ADR-12（四顶层大仓收敛、L0 线性非拷贝容器与全量 `X-LB-Capability` 流协议 · *Supersedes C-ADR-08 39-Git 条款*）**：
-  1. **四(+1)顶层大仓与 L0 DTO 归口**：保留 37 个独立 `Package.swift` 编译级无环 DAG，收敛为 4 个顶层 Git 大仓（`Plan/` 规划总仓［含 `00-WORKSPACE-AGENTS-SSOT.md` 字节一致追踪外层根级 `AGENTS.md`］、单一 `.git` `LunarBreezePackages`、`LunarBreezeWork`、`LunarBreezeServer`；Phase 4 跨端壳按需建第 5 仓 `LunarBreezeShells`）；**全栈跨网 `Codable` DTO 100% 归口 `nonisolated` L0 `LunarBreezeModels`**（彻底免疫 SE-0466 `@MainActor` `Codable` 隔离报错）；L0 `LunarBreezeCrypto` 统一提供 `CompressedSecurePayload` 与 `SecureKeyedBufferBatch<Key>`。
+  1. **四(+1)顶层大仓与 L0 DTO 归口**：保留 37 个独立 `Package.swift` 编译级无环 DAG，收敛为 4 个顶层 Git 大仓（`Plan/` 规划总仓［含 `00-WORKSPACE-AGENTS-SSOT.md` 字节一致追踪外层根级 `AGENTS.md`］、单一 `.git` `LunarBreezePackages`、`LunarBreezeWork`、`LunarBreezeServer`；第 49~50 阶段跨端壳按需建第 5 仓 `LunarBreezeShells`）；**全栈跨网 `Codable` DTO 100% 归口 `nonisolated` L0 `LunarBreezeModels`**（彻底免疫 SE-0466 `@MainActor` `Codable` 隔离报错）；L0 `LunarBreezeCrypto` 统一提供 `CompressedSecurePayload` 与 `SecureKeyedBufferBatch<Key>`。
   2. **`X-LB-Capability` 统一流鉴权与 `29B` 物理块 AAD**：彻底删除 `BlindedUploadAuthenticator` 与 `X-LB-Blind-*`，全数据面统一使用 `X-LB-Capability` Header 短期票据（IM 附件在 E2EE 密文内嵌根密钥派生的持久 `objectProofHMAC`）；`.lbvault` `29B` 块 AAD 解耦逻辑 `fileVersion`（绑定 `storageBlobUUID(16B) || plainChunkLen(4B) || chunkIndex(8B) || flags(1B)`）并在加密头内嵌 `<= 32KB` `ChunkOffsetTable`。
-  3. **免专利音频协商与构建门禁**：Apple 原生端采用系统硬件 `AAC-ELD 320kbps / AAC-LC 256kbps`，**Linux/Win/Android 及混编多人房间自动协商采用免专利内置 `.opus48kFallback510k`（零 `libfdk-aac` 专利风险）**；多维表轻端直接消费服务端 `CellRecalcDeltaBatch`；Phase 1~3 构建验收门禁锁定 `macOS 27.0 + iOS/iPadOS 27.2 + Linux Swift 6.4`。
+  3. **免专利音频协商与构建门禁**：Apple 原生端采用系统硬件 `AAC-ELD 320kbps / AAC-LC 256kbps`，**Linux/Win/Android 及混编多人房间自动协商采用免专利内置 `.opus48kFallback510k`（零 `libfdk-aac` 专利风险）**；多维表轻端直接消费服务端 `CellRecalcDeltaBatch`；第 01~48 阶段构建验收门禁锁定 `macOS 27.0 + iOS/iPadOS 27.2 + Linux Swift 6.4`。
 - **C-ADR-13（双盲严格规划审查 18 项深水区加固：`.lbvault` Meta 独立 Nonce、`48B` 盐化抗量子撤回承诺、`.7z` 读头判冲、`SecureBuffer` `mprotect` 边界锁与全栈 DTO 读写闭环）**：
   1. **`.lbvault` 头部独立 HKDF 与 `SecureBuffer` 页转换锁**：`encodeHeader` 锁定 `39B LBVaultHeader || UInt32BE(metaCipherAndTagLen) || MetaCiphertext || 16B MetaTag`，以独立 `"LBVE-META-V1"` 派生 `(32B metaKey, 12B metaNonce)` + `55B` Meta AAD（防与 `chunkIndex=0` Nonce Reuse）；`SecureBuffer` 由 `Synchronization.Mutex` 串行化 `0<->1` `mprotect` 系统调用边界，`SecureBufferCGDataProvider` 仅暴露 `getBytesAtPosition`（`getBytePointer = nil`）。
   2. **完整 `48B` 盐化撤回承诺、1v1 掩码序号与纪元子链种子拉取**：`recallPreimage` 与完整 `48B` `recallCommitmentSHA384` 采用双层域分离盐化（`192-bit` 抗 Grover 量子原像强度）；1v1 外层 `ratchet_chain_index` 采用 `HMAC-SHA384` 异或掩码反设备聚类，新增 `fetchEpochChainInitSlices` 消除新设备分页漏种子帧死锁。
@@ -95,12 +95,15 @@
   2. **L1 两阶段租约与零落盘上传、L3 Auth 锁页零明文加固**：`FileChunkTransferring.uploadEncryptedVault` 补齐 `deptID` / `encryptedMetaBlob` 并统一返回已封尾的 `DriveChunkStateDTO` 租约（严格由 L3 后续执行 `commitSyncCAS` 或创建 PR 原子消费），同时新增 `uploadEncryptedVaultFromBuffer(plaintext: borrowing SecureBuffer, ...)` 支撑三路合并/PR 合成/压缩包重打包结果零明文落盘直传；`LunarBreezeAuth` 将 `verifyInviteCode(_ code: String)` 升级为 `beginInviteRegistrationChallenge(username:inviteCode: borrowing SecureBuffer, ...)`，将冷恢复拆分为 `initColdRecoveryChallenge(username:recoveryCode: borrowing SecureBuffer, ...)` 与 `rebindPasskeyWithDualFactor(words24UTF8: borrowing SecureBuffer, ...)`（根除 24 词 `[String]` / 恢复码普通堆驻留），并在扫码移交不变量补齐 `accountRecallMasterSeed` 与 `PairingInitRequestDTO` 口径。
   3. **多维表/云盘/Wiki/考勤端云契约对齐与旧口径清零**：`BitableRecordOperating.loadPage` 返回值由 `PageSlice<BitableRecordDTO>` 修正为服务端权威投影载荷 `BitableProjectedQueryResult`；`LunarBreezeDrive` 对齐 `stageEncryptedVaultUpload` / `stageEncryptedVaultBufferUpload`（补全 `parentFolderID`、`expectedBaseVersion`、`freshFileKey`）、`restoreVersion`（`targetVersionNo` + `expectedCurrentVersion` CAS 重封元信息）与 `resolvePRWholeDecision`（补齐 `expectedCurrentHeadVersion` + `mergedSpaceEpoch` 防审核期间主分支并发盲覆）；`LunarBreezeWiki` `createSpace` 去除多余 `description` 参数，`LunarBreezeAttendance` 将 `ipPrefixes` 修正为 `[String]`；同步清零 `00-CLIENT-MASTER-PLAN.md` 中 `C-ADR-07`（4 槽位扩展至 4/8 槽位）与 `C-ADR-10`（`<= 16` 修正为 `<= 8` 台活跃设备）残余旧口径，并建立第 6 节能力边界专节。
 
+- **C-ADR-16（全栈原子级 51 阶段串行焊死研发路线图 · *Upgrades `06-CLIENT-ROADMAP-AND-VERIFICATION.md`*）**：
+  - 将原粗粒度 5 阶段彻底重构拉长为 **第 01 ~ 51 阶段** 原子级串行焊死路线（总纲见 `../LunarBreezeWorkInterfaces/02-FULLSTACK-STAGED-EXECUTION-ROADMAP.md`）：① **重型底座拆子阶**：L0 `Crypto`(3 阶)、`Models`(2 阶)、`Engines`(2 阶)，L1 `Vault`(2 阶)、`Storage`(2 阶)、`DesignSystem`(2 阶)，L3 `Messaging` 与 `Drive` 各拆上下半阶（解决原 `DesignSystem` 依赖 `MediaVoice` 的跨阶段次序隐患，将 `MediaVoice` 置于第 19 阶段、`DesignSystem` 置于第 20~21 阶段）；② **业务层严格「先后端 S3 单包焊死 -> 下一阶段再写客户端 L3 真机对接」**：绝不在单阶段同时改动端云两套逻辑；③ **DAG 零假桩保序**：`ServerDrive`(32) 先于 `ServerWiki`(35)，`ServerAttendance`(37) 与 `ServerBitable`(41) 先于 `ServerApproval`(43) 同会话联动，全部 5 类 L4 与端侧索引资产域先于 `Workspace` 联邦检索(47~48)，最后推进公开表单与 `DesktopShell`(49) -> `AndroidShell`(50) -> 全 7 端生产混沌与 RAM Dump 终验(51)。
+
 ---
 
 ## 5. 客户端架构议题拍板结清状态
 
 1. **光栅化即焚默认档位（已由 `C-ADR-11` 拍板锁定）**：独立临时会话与高敏凭据卡片 **100% 强制 `< 0.5ms` 光栅化即焚**；普通持久会话采用基于 `SecureBuffer` 无 `String` 堆驻留的 `CoreText` 防截屏视图 + `30s` 自清剪贴板 + 锁屏 `< 5ms` 清零。
-2. **Apple 最低部署版本与 `visionOS` 门禁（已由 `C-ADR-12` 拍板锁定）**：源码保留 `#if canImport(UIKit)` 跨端兼容宏，**Phase 1~3 编译与测试验收门禁聚焦 `macOS 27.0 + iOS/iPadOS 27.2 + Linux Swift 6.4`**（暂挂起 `visionOS` 专属空间 UI 包袱）。
+2. **Apple 最低部署版本与 `visionOS` 门禁（已由 `C-ADR-12` & `C-ADR-16` 拍板锁定）**：源码保留 `#if canImport(UIKit)` 跨端兼容宏，**第 01~48 阶段主线编译与测试验收门禁聚焦 `macOS 27.0 + iOS/iPadOS 27.2 + Linux Swift 6.4`**（暂挂起 `visionOS` 专属空间 UI 包袱）。
 3. **全栈物理 Git 拓扑与桌面同步沙盒（已由 `C-ADR-11` `3B` & `C-ADR-12` `6A` 拍板锁定）**：采用 `37` 个独立 `Package.swift` + `4(+1)` 顶层 Git 大仓；macOS 企业直发采用非沙盒 `Hardened Runtime` + Developer ID 公证 + 第 0 步反 DMA/FileVault 双硬门禁 + `<= 2GiB/30min` 同加密卷热集检出。
 
 ---

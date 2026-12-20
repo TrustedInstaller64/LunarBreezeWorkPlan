@@ -20,7 +20,7 @@
 | **macOS** | `>= 1440×900`（分屏 `>= 1024×700` 零溢出）；三栏 `NavigationSplitView` + `.inspector` 详情抽屉 | 企业直发非沙盒 `Hardened Runtime` + Developer ID 公证；多窗口、`⌘K` 联邦 Spotlight、`~/LunarBreezeDrive/` `<=2GiB/30min` 热集同步、引导安装 `lbw` 终端伴侣 |
 | **iPadOS** | 自适应 `NavigationSplitView` + 悬浮侧栏与键盘导航 | Apple Pencil 审批签批、跨应用分屏拖拽、纯内存红绿卡片批云盘 PR |
 | **iOS** | `390×844` ~ `440×956`；液态玻璃底部 `TabView` + Sheet 抽屉 | Face ID Passkey 秒登、相机扫描跨端配对二维码（7-Emoji SAS）、CoreLocation 围栏打卡、手机端纯内存秒批 PR |
-| **visionOS（兼容预留）** | 源码保留 `#if canImport(UIKit)` 跨端兼容宏 | **Phase 1~3 编译验收门禁聚焦 `macOS 27.0 + iOS/iPadOS 27.2 + Linux`**（暂挂起 `visionOS` 专属空间 UI 调试包袱） |
+| **visionOS（兼容预留）** | 源码保留 `#if canImport(UIKit)` 跨端兼容宏 | **第 01~48 阶段编译验收门禁聚焦 `macOS 27.0 + iOS/iPadOS 27.2 + Linux`**（暂挂起 `visionOS` 专属空间 UI 调试包袱） |
 
 ### 2.2 针对 `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` 的 20 独立包防卡顿与 DTO 下沉规范
 - **L0 + L1 零 UI 并发包（7 个独立包，保持默认 `nonisolated`）**：`LunarBreezeCrypto`、`LunarBreezeModels`（**承载全栈 100% 跨网 `Codable` DTO，彻底消除 SE-0466 `@MainActor` `Codable` 合成隔离冲突**）、`LunarBreezeEngines`、`LunarBreezeVault`、`LunarBreezeStorage`、`LunarBreezeNetworking`、`LunarBreezeMediaVoice`；
