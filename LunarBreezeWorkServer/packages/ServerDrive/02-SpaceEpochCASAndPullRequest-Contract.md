@@ -40,7 +40,7 @@ public enum DriveSyncServerError: Error, Sendable, Equatable {
 
 public protocol DriveGitLikeSyncCoordinating: Sendable {
     // MARK: - 第 42 表空间纪元脏位门禁与禁合并原子旋转 CAS
-    /// 推进 DEPT 或 SHARED 空间纪元：仅当 MAX(space_epoch) == expectedPreviousEpoch 且目标空间全部脏行的 (dirty_since_epoch_ms == nil || dirty_since_epoch_ms! <= directorySnapshotEpochMs) 时（阻断拉取设备目录后并发调岗/吊销 TOCTOU），
+    /// 推进 DEPT 或 SHARED 空间纪元：仅当 MAX(space_epoch) == expectedPreviousEpoch 且目标空间全部脏行的 (dirty_since_epoch_ms == nil || dirty_since_epoch_ms! < directorySnapshotEpochMs) 时（严格小于 `<` 阻断同毫秒拉取设备目录后并发调岗/吊销 TOCTOU 穿透），
     /// 原子写入 expectedPreviousEpoch + 1 的全体成员 4/8 槽位洗牌信封并在同事务内将该空间全部行的 rotation_required 置为 FALSE, dirty_since_epoch_ms = NULL；并发或脏时间戳失配立即抛 .spaceEpochCASConflict（HTTP 409）。
     func rotateDriveSpaceEpochCAS(
         caller: AuthenticatedGatewayContext,
@@ -62,7 +62,7 @@ public protocol DriveGitLikeSyncCoordinating: Sendable {
     // MARK: - 强制事务消费 uploadSessionID 租约的乐观 CAS 升版与冲突 PR 全闭环
     /// 新建文件（fileID == nil, expectedBaseVersion == 0）或同步升版（fileID != nil）：
     /// ① 对 DEPT/SHARED 强验第 42 表 rotation_required == false 且 spaceEpoch == 最新纪元；
-    /// ② 在同一事务内用 session.rowWriteLockClause 锁定第 35 表 uploadSessionID 租约行，强验 claimed_at == nil、未过期、user_id == caller.userID 且 lease.space_type == targetSpaceType && lease.dept_id == targetDeptID，原子置 claimed_at = epochMillis；
+    /// ② 在同一事务内用 session.rowWriteLockClause 锁定第 35 表 uploadSessionID 租约行，强验 lease.status == 'COMPLETED'、claimed_at == nil、未过期、user_id == caller.userID、lease.space_type ∈ {.personal, .dept, .shared} 且 lease.space_type == targetSpaceType && lease.dept_id == targetDeptID，同事务原子置 claimed_at = epochMillis, status = 'CLAIMED'；
     /// ③ 强验 drive_file.current_version == expectedBaseVersion 原子递增版本并归档第 33 表 drive_file_version（升版必换全新 32B FileKey 与 storageBlobUUID）。
     func commitSyncCAS(
         caller: AuthenticatedGatewayContext,
@@ -83,7 +83,7 @@ public protocol DriveGitLikeSyncCoordinating: Sendable {
         fileID: Int64
     ) async throws(DriveSyncServerError) -> [DriveEligibleReviewerDTO]
 
-    /// 创建冲突合并请求（PR）：强制改收 uploadSessionID 在事务内 session.rowWriteLockClause 认领消费第 35 表候选块租约（将租约的 encrypted_meta_blob 原子拷入第 43 表 pr_encrypted_meta_blob 供审核端解密与模式 ② 跨纪元重封）并强验 space_type 一致；
+    /// 创建冲突合并请求（PR）：强制改收 uploadSessionID 在事务内 session.rowWriteLockClause 锁定认领第 35 表候选块租约，强验 lease.status == 'COMPLETED'、claimed_at == nil、未过期、user_id == caller.userID、lease.space_type ∈ {.personal, .dept, .shared} 且 lease.space_type == file.space_type && lease.dept_id == file.dept_id，同事务原子置 claimed_at = epochMillis, status = 'CLAIMED'（并将租约的 encrypted_meta_blob 原子拷入第 43 表 pr_encrypted_meta_blob 供审核端解密与模式 ② 跨纪元重封）；
     /// 对 PERSONAL 盘强制校验 selectedReviewerIDs == [caller.userID]（传入 ADMIN 或任何他人立即抛 .personalSpaceAdminOrOtherReviewerForbidden）。
     func createConflictPullRequest(
         caller: AuthenticatedGatewayContext,
@@ -97,10 +97,10 @@ public protocol DriveGitLikeSyncCoordinating: Sendable {
         epochMillis: Int64
     ) async throws(DriveSyncServerError) -> DrivePullRequestDTO
 
-    /// 查询 PR 列表：PERSONAL 空间硬锁 author_user_id == caller.userID（超管 ADMIN 亦无权列出他人个人盘 PR）；DEPT/SHARED 按空间可见性过滤。
+    /// 查询 PR 列表：支持 spaceType == nil 全空间筛选；无论指定 .personal 或 spaceType == nil，PERSONAL 空间记录均硬锁 author_user_id == caller.userID（超管 ADMIN 亦无权列出他人个人盘 PR）；DEPT/SHARED 按空间可见性过滤。
     func listPullRequests(
         caller: AuthenticatedGatewayContext,
-        spaceType: DriveSpaceType,
+        spaceType: DriveSpaceType?,
         deptID: Int64?,
         fileID: Int64?,
         statusFilter: DrivePullRequestStatus?
@@ -109,7 +109,7 @@ public protocol DriveGitLikeSyncCoordinating: Sendable {
     /// 裁决冲突 PR（合并或驳回）：在 session.rowWriteLockClause 下同时锁定 drive_pull_request 与 drive_file；
     /// - PERSONAL 盘硬锁仅 reviewer.userID == pr.authorUserID 本人可裁决（彻底排除 ADMIN 越权裁决个人盘多端冲突！）；
     /// - DEPT/SHARED 验证 reviewer.userID ∈ selected_reviewer_ids（或拥有该空间合法访问权的管理员）；
-    /// - 批准合并时：模式 ② 整版采纳要求非空 mergedEncryptedMetaBlob（由审核端解封 pr_encrypted_meta_blob 并以当前最新干净 SpaceEpochKey 重封）并直接切换至 prHeadStorageUUID（29B 块 AAD 解耦版本号零重传），模式 ①/③ 传入 mergedUploadSessionID 在同事务内认领消费新合成块租约，原子升版并将旧淘汰候选块移交安全擦除；驳回时置 .rejected 并回收候选块。
+    /// - 批准合并时：模式 ② 整版采纳要求非空 mergedEncryptedMetaBlob（由审核端解封 pr_encrypted_meta_blob 并以当前最新干净 SpaceEpochKey 重封）并直接切换至 prHeadStorageUUID（29B 块 AAD 解耦版本号零重传），同时调用 LocalPOSIXBlobStoring.blobByteSize(storageBlobUUID:) 查询物理密文大小并同步更新 drive_file.size_bytes 与第 33 表 drive_file_version.size_bytes；模式 ①/③ 传入 mergedUploadSessionID 在同事务内认领消费新合成块租约（强验 lease.status == 'COMPLETED'、claimed_at == nil、lease.space_type ∈ {.personal, .dept, .shared} 且空间一致并置 claimed_at = epochMillis, status = 'CLAIMED'），原子升版并将旧淘汰候选块移交安全擦除；驳回时置 .rejected 并回收候选块。
     func resolvePullRequest(
         reviewer: AuthenticatedGatewayContext,
         prID: Int64,
@@ -126,7 +126,7 @@ public protocol DriveGitLikeSyncCoordinating: Sendable {
 
 public protocol DriveShareAndHierarchyManaging: Sendable {
     // MARK: - 第 34 表 drive_share_link 静态版本绑定分享公开协议
-    /// 创建内部分享链接：仅允许 PERSONAL / DEPT / SHARED 三类正式云盘空间（对 .wikiMedia / .imAttachment / .imEphemeralAttachment 立即抛 .shareLinkUnsupportedSpaceType）；
+    /// 创建内部分享链接：显式校验 caller 对目标 fileID 具备所在空间读权限（PERSONAL 硬锁 owner_id == caller.userID，DEPT/SHARED 核验所属部门/空间可见性）且 drive_file.trashed == false（无权抛 .spaceAccessDenied，不存在或已移入回收站抛 .fileOrPullRequestNotFound）；仅允许 PERSONAL / DEPT / SHARED 三类正式云盘空间（对 .wikiMedia / .imAttachment / .imEphemeralAttachment 立即抛 .shareLinkUnsupportedSpaceType）；
     /// 强制校验客户端显式指定的静态版本号 boundVersionNo 在第 33 表中真实存在并固化 (boundVersionNo -> bound_version_no, space_epoch -> bound_space_epoch)（消除并发升版导致 URL #fileKey 与服务端绑定版本错配的 TOCTOU）；accessCode 非空时计算慢哈希存入 access_code_hash。
     func createShareLink(
         caller: AuthenticatedGatewayContext,

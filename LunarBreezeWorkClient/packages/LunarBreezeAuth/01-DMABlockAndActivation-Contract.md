@@ -57,7 +57,12 @@ public struct DMABlockedView: View {
 
 @MainActor
 public protocol InviteActivating {
-    func verifyInviteCode(_ code: String, serverBaseURL: URL) async throws(AuthActivationError) -> UserDTO
+    /// 第一步预检（零消耗邀请码防弱网断流废码）：经轨道一 0-RTT 核验 PENDING 账号与 inviteCode 有效性，返回 120s WebAuthn 注册 Challenge JSON 以衔接 `activateAccountAtomically`。
+    func beginInviteRegistrationChallenge(
+        username: String,
+        inviteCode: borrowing SecureBuffer,
+        serverBaseURL: URL
+    ) async throws(AuthActivationError) -> Data
 
     /// 单事务原子激活（POST /api/auth/invite/activate）：
     /// 端侧先由 24 词确定性派生 (MasterSigningKeyPair, ColdBackupHybridKeyPair, CloudKitBackupKey, PersonalDriveRootKey) 并封装初始冷备块，
@@ -81,5 +86,5 @@ public protocol InviteActivating {
 - **冷备单向公钥驻留不变量**：激活闭环后本机及同步钥匙串严禁保留 24 词原文与 `ColdBackupPriv` 解密私钥，仅保留 `ColdBackupHybridPublicKey` 供后续入群/云盘纪元轮换执行单向封装增量追加。
 
 ## 零明文清零责任与可测试注入点
-- **Zeroize 时机**：`activateAccountAtomically` 生成 `initialEncryptedKeyBackup` 的同一栈帧 `defer` 内清零派生种子；`confirmRecoveryWordsTranscribedAndPurgeSecrets()`（或激活向导退场/锁屏广播时）立即覆写清零内存中的 24 词字节缓冲、`ColdBackupPriv` 及光栅化位图纹理。
+- **Zeroize 时机**：`beginInviteRegistrationChallenge` 的 `inviteCode` 借用缓冲在封装 0-RTT 请求帧后由调用方立即 `zeroizeNow()`；`activateAccountAtomically` 生成 `initialEncryptedKeyBackup` 的同一栈帧 `defer` 内清零派生种子；`confirmRecoveryWordsTranscribedAndPurgeSecrets()`（或激活向导退场/锁屏广播时）立即覆写清零内存中的 24 词字节缓冲、`ColdBackupPriv` 及光栅化位图纹理。
 - **离线单元测试注入边界**：注入 `InMemoryTestKeychainStore`、确定性 `RecoveryMnemonicSealing` Mock 与拦截式 `EncryptedTransporting` Mock，断言 ① 8 种 `LB-DMA-ERR-*` 枚举值 100% 映射非空标题与指引；② 模拟 `/api/auth/invite/activate` 网络超时不会残留半激活本地凭据；③ 调用确认抄写后钥匙串内 `ColdBackupPriv` 查询恒为 `nil` 而 `ColdBackupHybridPublicKey` 完整可读。

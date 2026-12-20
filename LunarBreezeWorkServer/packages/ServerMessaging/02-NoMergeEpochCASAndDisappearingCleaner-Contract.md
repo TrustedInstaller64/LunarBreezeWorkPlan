@@ -16,7 +16,7 @@ public protocol EphemeralAttachmentBlobPurging: Sendable {
 /// 复用 L0 LunarBreezeCrypto.UserFourSlotEnvelopeBatch（单用户 4 或 8 个洗牌槽位，K_max = 2）。
 public protocol ConversationEpochCASManaging: Sendable {
     /// 严禁合并铁律：在 session.rowWriteLockClause 保护下校验调用者为活跃 im_member 且每名成员槽位数为 4 或 8（<= 8 台设备）；
-    /// 仅当 current_epoch == expectedPreviousEpoch 且 (dirty_since_epoch_ms == nil || dirty_since_epoch_ms! <= directorySnapshotEpochMs) 时（阻断拉取设备快照后并发吊销设备导致盲槽重加密 TOCTOU），
+    /// 仅当 current_epoch == expectedPreviousEpoch && (dirty_since_epoch_ms == nil || dirty_since_epoch_ms! < directorySnapshotEpochMs) 时（严格小于 `<` 阻断同毫秒并发吊销设备导致盲槽重加密 TOCTOU），
     /// 原子推进至 expectedPreviousEpoch + 1、更新 epoch_blind_ticket_pubkey、自动置 rotation_required = FALSE, dirty_since_epoch_ms = NULL 并批量插入 HLCInt64IDGenerator 主键信封；
     /// 若纪元或脏快照时间戳失配立即回滚并抛出 .epochCASConflict(currentEpoch)（HTTP 409 LB-SYNC-409）。
     func rotateEpochCAS(
@@ -52,7 +52,7 @@ public protocol TemporaryChatLifecycleManaging: Sendable {
     ) async throws(ServerMessagingError) -> ConversationDTO
 
     /// 主动点击「结束临时聊天」（TEMPORARY_DIRECT 双方任一成员均可；TEMPORARY_GROUP 仅发起人 owner_user_id 可执行）：
-    /// 单事务覆写并物理硬删四表关联行 + 同事务将待擦除 IM_EPHEMERAL_ATTACHMENT storageBlobUUIDs 写入 _lb_transactional_outbox 保底防崩溃孤儿 -> 立即执行 EphemeralAttachmentBlobPurging 安全删除 -> 广播 temporaryConversationPurged。
+    /// 单事务覆写并物理硬删四表关联行 + 仅收集并校验归属当前被终止临时 conversationID 的 IM_EPHEMERAL_ATTACHMENT storageBlobUUIDs（严禁跨会话擦除其他临时会话附件）写入 _lb_transactional_outbox 保底防崩溃孤儿 -> 立即执行 EphemeralAttachmentBlobPurging 安全删除 -> 广播 temporaryConversationPurged。
     func terminateAndPurgeTemporaryConversation(
         caller: AuthenticatedGatewayContext,
         conversationID: Int64,
@@ -69,7 +69,7 @@ public protocol TemporaryChatLifecycleManaging: Sendable {
 ## 前置条件与安全不变量
 - **旋转成功自动解除脏纪元屏障不变量**：`rotateEpochCAS` 必须在同一 `UPDATE im_conversation` 语句中原子执行 `SET current_epoch = expected + 1, epoch_blind_ticket_pubkey = $1, rotation_required = FALSE, dirty_since_epoch_ms = NULL WHERE id = $2 AND current_epoch = $3`；同时强校验 `envelopesByMember` 完整覆盖当前活跃 `im_member` 集合且每名成员 `shuffledSlots.count` 仅允许为 `4` 或 `8`（`K_max = 2`），防止遗漏合法成员或越界塞入非法槽位。
 - **强量纲 `DurationSeconds` 与普通持久会话 100% 免删不变量**：超时配置全程使用 `DurationSeconds`（`rawValue` 秒数写入 `temporary_idle_timeout_sec`，`epochMillis + idleTimeout.rawValue * 1_000` 写入 `temporary_expires_at`），根除小时/秒 3600 倍混用误删隐患；`terminateAndPurgeTemporaryConversation` 与 `reapExpiredTemporaryConversations` 的 SQL `WHERE` 子句硬编码锁死 `type IN ('TEMPORARY_DIRECT', 'TEMPORARY_GROUP')`，对普通持久会话调用 100% 抛 `.operationForbiddenInTemporaryChat`。
-- **`st_nlink > 1` 热备一致性与空间隔离不变量**：临时聊天销毁附件时通过 `EphemeralAttachmentBlobPurging` 仅清理 `IM_EPHEMERAL_ATTACHMENT` 空间对象；即使极端情况下底层文件带有额外硬链引用（`fstat.st_nlink > 1`，注：正式热备默认已排除 `IM_EPHEMERAL_ATTACHMENT`），底层亦严格遵循「仅 `unlink` 线上路径并推入延迟擦除队列，绝不原地写零污染硬链快照」铁律。
+- **`st_nlink > 1` 热备一致性与空间隔离不变量**：临时聊天销毁附件时通过 `EphemeralAttachmentBlobPurging` 仅清理经校验唯一归属当前被终止或已过期临时 `conversationID` 的 `IM_EPHEMERAL_ATTACHMENT` 空间对象（严禁跨会话擦除未绑定本会话的附件）；即使极端情况下底层文件带有额外硬链引用（`fstat.st_nlink > 1`，注：正式热备默认已排除 `IM_EPHEMERAL_ATTACHMENT`），底层亦严格遵循「仅 `unlink` 线上路径并推入延迟擦除队列，绝不原地写零污染硬链快照」铁律。
 
 ## 零明文清零责任与可测试注入点
 - **Zeroize 时机**：销毁临时会话时，在物理 `DELETE` 前先在事务内将该会话 `im_message.padded_sealed_envelope`、`im_conversation_key_envelope.pq_envelope_blob` 与 `im_conversation` 预览密文列覆写为零字节并提交刷盘。

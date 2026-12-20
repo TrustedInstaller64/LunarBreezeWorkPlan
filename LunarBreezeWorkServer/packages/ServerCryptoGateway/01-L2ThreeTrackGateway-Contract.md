@@ -54,7 +54,7 @@ public enum L2ZeroRTTRouteWhitelist: Sendable {
 
     public static let allowedPrefixes: [String] = [
         "/api/auth/invite/",
-        "/api/auth/passkey/",
+        "/api/auth/passkey/assertion/",
         "/api/auth/recovery/",
         "/api/push/blind-slots/",
         "/api/bitables/public/"
@@ -143,7 +143,7 @@ public actor ServerStaticPQKeyRing {
 
 ## 前置条件与安全不变量
 - **零明文旁路与废止伪盲签不变量**：除 `L2ZeroRTTRouteWhitelist.tlsPinnedUnwrappedExactPaths`（容器存活探针 `GET /api/health`、内网专属 `GET /metrics` 与 `SEALED` 态只读硬件远程证明自举 `GET /api/admin/vault/unseal/attestation`）外，任何缺失合法 `X-LB-Env` 或轨道三缺失 `X-LB-Capability` Header 的请求立即以 `403 unencryptedTrafficRejected` 拒绝；携带废弃 `X-LB-Blind-*` 头或将能力票据拼入 URL Query 一律拒绝（防止反向代理 Access Log 泄露票据）。
-- **轨道一白名单与独立去重池不变量**：`mode=pq0rtt` 仅放行 `L2ZeroRTTRouteWhitelist` 显式列出的 11 类路由，强制校验 `|nowMs - tsMs| <= 60_000` 且落入独立隔离 0-RTT 去重池（TTL `120s`），杜绝匿名首包洪泛挤占已登录 `lb:session:*` 内存。
+- **轨道一白名单与独立去重池不变量**：`mode=pq0rtt` 仅放行 `L2ZeroRTTRouteWhitelist` 显式列出的 10 类路由（5 条 `exactPaths` + 5 条 `allowedPrefixes`），强制校验 `|nowMs - tsMs| <= 60_000` 且落入独立隔离 0-RTT 去重池（TTL `120s`），杜绝匿名首包洪泛挤占已登录 `lb:session:*` 内存。
 - **轨道二 `2048` 位多流滑窗不变量**：`connEpochNonce.count == 16`；慢速并发 REST（`.rest`）与高频 WebSocket 双向帧（`.wsClientToServer` / `.wsServerToClient`，`L2EnvelopeMetadata.method` 恒为 `"WS"`）各自独享 `2048` 位滑动窗口，新连接或 `lbw` CLI `< 300ms` 双活接管生成新 `connEpochNonce` 即开启新窗口，彻底根除流间争抢与进程崩溃回退 `403` 死锁。
 - **轨道三零缓冲与零归属日志不变量**：`.lbvault` 流校验仅在回压流上逐帧检查首片前 `39B` `"LBVE"` 头、`4B frameLen` 与 `X-LB-Chunk-SHA384`，严禁整包聚合 `2GiB` 文件进堆内存；`PERSONAL / IM_ATTACHMENT / IM_EPHEMERAL_ATTACHMENT` 数据面访问日志 **0 `user_id` 落盘**。
 

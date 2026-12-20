@@ -8,7 +8,7 @@
 - `ChunkUploadLeaseService.swift` — 第 35 表 `drive_chunk_upload` 预冻结配额、`lease_expires_at` 租约写入、分片登记与 `completeChunkUpload`（`IM_*` 返回根密钥域 `objectProofHMAC` 并将第 35 表 `user_id` 置 `NULL`；`WIKI_MEDIA` 经 `WikiMediaAccessAuthorizing` 实时核验转正返回完整 `DriveFileDTO`）（单文件 `<= 340` 行）
 - `OrphanBlobLeaseReaperActor.swift` — 遵循 `ServiceLifecycle.Service` 的后台定时清扫器：回收超时未认领第 35 表租约块以及 `409` CAS 放弃/PR 驳回淘汰的孤儿 `.lbvault`（单文件 `<= 240` 行）
 - `OnlyOfficeDeptSharedBridge.swift` — **`[Reserved Option · 保留备选方案：归档保留设计契约，不参与实际项目编码、测试与部署执行]`**（单文件 `<= 80` 行）
-- `DriveStreamController.swift` — 轨道三流式 `PUT /api/drive/chunks/{uploadId}/{idx}` 与四类 `GET .../download` 路由装配（单文件 `<= 280` 行）
+- `DriveStreamController.swift` — 轨道三流式 `PUT /api/drive/chunks/{uploadId}/{idx}` 与五类 `GET .../download` 路由装配（含 IM 零归属附件 `/api/drive/blobs/{storageBlobUUID}/download`）（单文件 `<= 280` 行）
 
 ## Swift 6 公开接口契约
 ```swift
@@ -79,6 +79,11 @@ public protocol LocalPOSIXBlobStoring: Sendable {
         range: ClosedRange<UInt64>
     ) async throws(ServerDriveError) -> ByteBuffer
 
+    /// 基于 `stat(2)` 查询已落盘 `.lbvault` 物理密文文件实际字节大小（供 PR 下载流算界与 Mode ② 整版采纳晋升原子更新 `drive_file.size_bytes` / `drive_file_version.size_bytes`；文件不存在时抛 `.fileOrVersionNotFound`）。
+    func blobByteSize(
+        storageBlobUUID: UUID
+    ) async throws(ServerDriveError) -> Int64
+
     func createHardlinkForBackupSnapshot(
         storageBlobUUID: UUID,
         snapshotDirectory: URL
@@ -122,7 +127,9 @@ public protocol EncryptedDriveStreamManaging: Sendable {
         epochMillis: Int64
     ) async throws(ServerDriveError) -> DriveChunkStateDTO
 
-    /// 完成分片上传：对 IM_* 在事务内将第 35 表 drive_chunk_upload.user_id 置 NULL 斩断发送者归属；对 WIKI_MEDIA 调 WikiMediaAccessAuthorizing 实时核验并将客户端经轨道二提交的 wikiMediaFileKey32B 即刻拷入 SecureBuffer 以 L4ColumnSealing 封存于 drive_file.encrypted_meta_blob（随后清零输入缓冲），返回完整 DriveFileDTO。
+    /// 完成分片上传：
+    /// - 对直接转正落盘的 `IM_*` 与 `WIKI_MEDIA` 空间，必须在同一 ACID 事务内同步置 `drive_chunk_upload.claimed_at = epochMillis, status = 'CLAIMED'`（彻底封死 `OrphanBlobLeaseReaperActor` 误删合法在用附件或 Wiki 配图）；其中 `IM_*` 同步将第 35 表 `user_id` 置 `NULL` 斩断发送者归属，`WIKI_MEDIA` 调 `WikiMediaAccessAuthorizing` 实时核验并将客户端经轨道二提交的 `wikiMediaFileKey32B` 即刻拷入 `SecureBuffer` 以 `L4ColumnSealing` 封存于 `drive_file.encrypted_meta_blob`（随后清零输入缓冲），返回完整 `DriveFileDTO`；
+    /// - 对正式三层云盘（`PERSONAL` / `DEPT` / `SHARED`）校验分片完整并完成原子合并后，在同事务内将第 35 表置 `status = 'COMPLETED', claimed_at = NULL`，等待后续 `commitSyncCAS` 或 `createConflictPullRequest` 认领消费。
     func completeChunkUpload(
         caller: AuthenticatedGatewayContext,
         uploadSessionID: UUID,

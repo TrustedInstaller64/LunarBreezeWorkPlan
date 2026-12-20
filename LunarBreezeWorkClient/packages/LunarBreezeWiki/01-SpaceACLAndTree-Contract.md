@@ -24,8 +24,7 @@ public protocol WikiSpaceManaging {
     func createSpace(
         name: String,
         visibility: WikiVisibility,
-        allowedDeptIDs: [Int64],
-        description: String?
+        allowedDeptIDs: [Int64]
     ) async throws(WikiClientError) -> WikiSpaceDTO
 
     func updateSpaceACL(

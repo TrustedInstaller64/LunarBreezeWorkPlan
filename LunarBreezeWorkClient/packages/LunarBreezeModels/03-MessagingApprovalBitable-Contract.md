@@ -76,7 +76,7 @@ public struct SealedInnerMessageEnvelope: Codable, Sendable, Equatable {
     public let senderBlindPushTicket: BlindPushTriggerTicketDTO?
     public let bodyCipherOrUTF8Payload: Data
     public let replyPreviewUTF8: Data?
-    /// 必须覆盖 (conversationID || keyEpoch || clientMessageUUID || senderUserID || senderDeviceUUID || innerMessageType || isTemporarySessionBound || mentionedUserIDs || reaction* || reply* || attachmentEmbed || SHA384(body)) 全字段规范化 Transcript！
+    /// 必须覆盖 (conversationID || keyEpoch || clientMessageUUID || senderUserID || senderDeviceUUID || innerMessageType || isTemporarySessionBound || mentionedUserIDs || reaction* || reply* || attachmentEmbed || senderBlindPushTicket || SHA384(bodyCipherOrUTF8Payload) || SHA384(replyPreviewUTF8)) 全字段规范化 Transcript！
     public let senderDeviceSignature: Data
 }
 
