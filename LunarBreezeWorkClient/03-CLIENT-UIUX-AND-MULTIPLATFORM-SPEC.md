@@ -30,7 +30,7 @@
 1. **启动第 0 步双硬门禁阻断页（`LunarBreezeAuth/DMABlockedView.swift`）**：未通过硬件反 DMA 或免提权 OS 全盘加密（FileVault/BitLocker/LUKS）自检时，直接渲染不可跳过、不可降级的安全阻断页，精准展示 `[LB-DMA-ERR-101 / 102 / 201 / 202 / 301 / 302 / 303 / 401]` 与修复指引。
 2. **分层无明文堆渲染组件（`LunarBreezeDesignSystem`）**：
    - **独立临时无痕会话与高敏凭据卡片**：强制使用 **`RasterizeAndZeroizeTextView`**（`SecureBuffer` -> `CoreText`/`cosmic-text` 单气泡位图 -> **`< 0.5ms` 立即 `memset_s` 清零 UTF-8 字节**）；
-   - **普通持久办公会话**：使用 **`SecureCoreTextSurfaceView`**（直接借用 `SecureBuffer` 无 `String` 堆驻留排版 + 流畅划词 + `30s` 自动清空剪贴板 + 锁屏 `< 5ms` 同步抹零）；PDF 预览走 `CGDataProvider` 直绑 `SecureBuffer`（禁 `PDFDocument(data:)` CoW 堆拷贝）。
+   - **普通持久办公会话**：使用 **`SecureCoreTextSurfaceView`**（锁页原地 UTF-16 + `CFStringCreateWithCharactersNoCopy(secureZeroizingCFAllocator)` 无 `String` 堆驻留排版 + 流畅划词 + `30s` 自动清空剪贴板 + 锁屏 `< 5ms` `Mutex` 互锁同步抹零）；PDF 预览走 `CGDataProviderSequentialCallbacks` 直绑 `SecureBuffer`（`getBytePointer = nil`、`releaseInfo` 延后解绑，禁 `PDFDocument(data:)` CoW 堆拷贝）。
 3. **系统级显存防回读合成表面（`ScreenCaptureShield.swift`）**：macOS `NSWindow.sharingType = .none`、iOS 安全图层防快照、Windows `WDA_EXCLUDEFROMCAPTURE`、Android `FLAG_SECURE`、Linux Wayland 窗口隔离。
 4. **合盖 / 锁屏 / 失焦 `< 5ms` 雾化清显存**：收到 `VaultLifecycleController` 零化广播后 `< 5ms` 销毁全部已光栅化位图纹理并切换为 Liquid Glass 毛玻璃锁屏遮罩。
 
@@ -38,15 +38,15 @@
 
 ## 3. 12 个独立 L3 业务 Package 原生视图职责
 
-- **`LunarBreezeAuth`**：反 DMA+FDE 双门禁阻断页、单事务原子邀请激活（含 `username`）、Passkey 登录、`300s` 两阶段 ACK 二合一扫码授权、「管理员 `15min` 恢复码 + 24 词主钥签名」双因子重绑向导、`<= 8` 台设备管理与单设备吊销。
+- **`LunarBreezeAuth`**：反 DMA+FDE 双门禁阻断页、单事务原子邀请激活（`borrowing SecureBuffer` 邀请码）、Passkey 登录、`300s` 两阶段 ACK 扫码授权（`~110B` `lbpair://v1` 光通道哈希钉扎 + `consume` 子设备 Ed25519 PoP 签名）、「管理员 `15min` 恢复码 + 24 词主钥签名」双因子锁页重绑向导、`<= 8` 台设备管理与单设备吊销。
 - **`LunarBreezeOrg`**：树形多级部门、花名册与 CSV 导入、邀请码与短期恢复码发放、10 项 RBAC + 4 级 `DataScope` 角色矩阵与企业通讯录。
 - **`LunarBreezeSettings`**：企业一键换标、外部插槽 `SecureKeyedBufferBatch<String>` 零明文堆配置（Webhook/SMTP 测试发信/围栏模式/临时聊天开关；*OnlyOffice 标为保留备选不执行*）、`lbw` 终端受控安装引导、安全审计检索、密文域冷备直存导出/导入、异机双高管签认 `EK->AK` 换锚仪式与非生产评估环境净库（`prod` 硬锁禁用）。
 - **`LunarBreezeWorkspace`**：时段问候、置顶公告横幅、四合一指标卡、个人待办、通知信箱与 `⌘K` 双路联邦搜索浮窗。
-- **`LunarBreezeMessaging`**：`EncryptedMessageSlice` 气泡流（临时会话强制光栅化即焚，持久会话 `SecureCoreTextSurfaceView`）、1v1 单向子链棘轮、微磨砂本地转写语音气泡、120s 零知识撤回/已读回执/合并转发/转待办、`SYSTEM_BOT_ONLY` 互动审批直审卡片与 SFrame 实时语音通话胶囊条（Apple `AAC-ELD 320kbps` + 跨端 `.opus48kFallback510k` 自动协商）。
+- **`LunarBreezeMessaging`**：`EncryptedMessageSlice` 气泡流（临时会话强制光栅化即焚，持久会话 `SecureCoreTextSurfaceView`）、1v1 单向子链棘轮（掩码序号）、微磨砂本地转写语音气泡、`120s` 完整 `48B` 盐化 `SHA-384` 零知识撤回（`accountRecallMasterSeed` 跨端可撤）/已读回执/合并转发/转待办、`SYSTEM_BOT_ONLY` 互动审批直审卡片与 SFrame 实时语音通话胶囊条（Apple `AAC-ELD 320kbps` + 跨端 `.opus48kFallback510k` 自动协商）。
 - **`LunarBreezeApproval`**：拖拽表单与明细子表自动汇总设计器、16 层条件分支预览、四模式签批/批量逐单审批/加签/退回/多跳判环委托与内存签批 PDF 生成。
 - **`LunarBreezeBitable`（深水区一）**：Apple 原生端调 L0 `18` 位 `HALF_UP` `FormulaEvaluator` 实时预览并消费服务端 `CellRecalcDeltaBatch` 增量脏格回包（轻端直接消费 `CellRecalcDeltaBatch` 免重复维护公式引擎）；macOS `NSTableView` + UIKit 二维 Layout；6 大视图 + 多选 `USER` 选人器。
 - **`LunarBreezeWiki`（深水区二）**：三级空间与 ACL、无限文档树、`WikiBlock` 块编辑器、`/` 浮窗、TOC、`45s` 心跳锁获取与释放、统一 `Int64` 乐观锁（禁强制覆盖，`409` 基于 `WikiBlock.id` 块级三路合并）与 `WIKI_MEDIA` 实时空间 ACL `X-LB-Capability` 内存密文配图。
-- **`LunarBreezeDrive`**：全 `[L3 E2EE]` 三层空间、桌面 `<= 2GiB/30min` 同加密卷热集检出 + 一键「同步」`SecureBuffer` 五类文件三路合并、冲突转管理人员 PR（经 L1 `EncryptedCardDispatching` 发卡，`PERSONAL` 硬限本人裁决，支持历史 Base / PR 候选块流拉取）、`X-LB-Capability` `4MB` 断点续传、静态版本 `#fileKey` 分享与 `~/Downloads` 导出。
+- **`LunarBreezeDrive`**：全 `[L3 E2EE]` 三层空间、桌面 `<= 2GiB/30min` 同加密卷热集检出 + 一键「同步」`SecureBuffer` 四类办公文档（`md/xlsx/docx/pptx`）与 `zip/tar.gz` 三路合并（`.7z` `<= 4MiB` 流式读头判冲转整版 PR）、冲突转管理人员 PR（经 L1 `EncryptedCardDispatching` 发卡，`PERSONAL` 硬限本人裁决，支持历史 Base / PR 候选块流拉取）、`X-LB-Capability` `4MB` 断点续传、静态版本 `#fileKey` 分享与 `~/Downloads` 导出。
 - **`LunarBreezeAttendance`**：多班次排班（含跨零点 `dayCutoffHour`）、`CoreLocation` Haversine 围栏 + IP 双模打卡、分槽位补卡申诉审核与月报导出。
 - **`LunarBreezeCalendar`**：单次/周/月重复共享日程（含 `color_hex`）、实体会议室周期展开冲突拦截与统一会前 `15min` 提醒。
 - **`LunarBreezeCRM`**：严格遵循 `RBAC DataScope`（固化立项 `owner_dept_id`、非管理新建强绑本人）、四阶段看板流转、L4 密文联系方式展示与 `HMAC-SHA384` 盲索引脱敏防撞单查询。

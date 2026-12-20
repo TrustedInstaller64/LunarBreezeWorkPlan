@@ -1,6 +1,6 @@
 # `04-StructuredThreeWayMerge` · 纯内存四类办公文档零损坏三路合并与冲突提取契约
 
-> **架构分层边界**：本契约隶属 `L0 LunarBreezeEngines`，**100% 纯内存纯函数实现（仅依赖 Swift 标准库与系统内置 `zlib` OOXML ZIP 解封，零第三方 C 库、零磁盘文件 I/O，不给 Linux 服务端增加任何外部依赖负担）**。压缩包（`zip / 7z / tar.gz`）的子路径流式解包重打包与 `> 256 MiB` 固实包防 OOM 协调由客户端 L1 `LunarBreezeStorage` 承载。
+> **架构分层边界**：本契约隶属 `L0 LunarBreezeEngines`，**100% 纯内存纯函数实现（仅依赖 Swift 标准库与系统内置 `zlib` OOXML ZIP 解封，内部工作集硬上限 `< 20 MiB`，零第三方 C 库、零磁盘文件 I/O，不给 Linux 服务端增加任何外部依赖负担）**。压缩包（`.zip / .tar.gz` 锁页内存子路径重打包与 `.7z` `<= 4 MiB` 流式读头判冲转整版 PR）由客户端 L1 `LunarBreezeStorage` 承载。
 
 ## 对应未来源码文件（`Sources/LunarBreezeEngines/ThreeWayMerge/`）
 - `TextDiff3Merger.swift` — `.md / .txt / .csv / .json` 行与段落块三路 Diff3 合并器

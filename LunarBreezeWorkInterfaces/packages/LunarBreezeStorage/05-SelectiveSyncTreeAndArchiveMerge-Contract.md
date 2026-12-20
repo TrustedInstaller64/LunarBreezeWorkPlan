@@ -7,7 +7,7 @@
 - `SelectiveSyncWorkspaceManager.swift` — `~/LunarBreezeDrive/` 初始化（写 `.metadata_never_index`、`0o700`）、过滤 `~$*` / `.~lock.*` 临时锁文件、`<= 2GiB` 活跃热集 LRU 配额管控与外部软件关闭 + 同步完成后 `30min` 自动收拢回收器
 - `EncryptedBaseSnapshotStore.swift` — 在 `CompanyRuntimeCache` 本地密文区冻结每个检出文件的 `(fileID, baseVersion, baseSHA384, encryptedBaseVaultURL)` 加密基准快照
 - `ArchiveSubpathThreeWayMerger.swift` — 零明文临时盘的压缩包合并判冲器：对 `.zip / .tar.gz` 在锁页 `SecureBuffer` 内执行子路径级无冲突三路重打包；对 `.7z` 仅在锁页 `SecureBuffer` 内流式读取头部目录（`<= 4 MiB`，遇固实压缩头或加密头直接安全兜底）提取变更清单转整版冲突 PR（不引入重型 `CLzmaSDK` 固实压缩编码器）
-- `HeadlessDriveCASSyncEngine.swift` — 下沉至 L1 的无 UI 云盘 CAS + 五类文件 `borrowing SecureBuffer` 三路合并引擎（供 Apple GUI 与 `lbw /sync` 同核零重复复用）
+- `HeadlessDriveCASSyncEngine.swift` — 下沉至 L1 的无 UI 云盘 CAS + 四类办公文档与 `.zip/.tar.gz` `borrowing SecureBuffer` 三路合并（`.7z` `<= 4 MiB` 流式读头判冲转整版 PR）引擎（供 Apple GUI 与 `lbw /sync` 同核零重复复用）
 - `WorkspaceSecureShredder.swift` — 退登/切号/`401` 设备吊销毫秒级 `unlink` 粉碎器与 Windows 句柄独占锁启动第 0 步持久化补删队列（`PendingShredJournal`）
 
 ## Swift 6 公开接口契约

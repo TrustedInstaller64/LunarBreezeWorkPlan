@@ -1,6 +1,6 @@
 # `03-LocalSyncMergeAndPRReview` · `3B` 受管热集同步、`SecureBuffer` 三路合并与冲突 PR 三模裁决契约
 
-> **核心交互定位**：以「桌面 `3B` 同加密卷受管热集按需检出（`<= 2GiB` + 关闭同步 `30min` 自动收拢回密文）+ 点击『同步』端侧 `borrowing SecureBuffer` 五类文件无感三路合并 + 并发冲突转管理人员 PR（经 L1 `EncryptedCardDispatching` 发卡，`PERSONAL` 硬限本人裁决）三模极简裁决」实现 **服务端 100% 零文档解析（`[L3 E2EE]`）** 与 **100% 零文件损坏**。
+> **核心交互定位**：以「桌面 `3B` 同加密卷受管热集按需检出（`<= 2GiB` + 关闭同步 `30min` 自动收拢回密文）+ 点击『同步』端侧 `borrowing SecureBuffer` 四类办公文档（`md/xlsx/docx/pptx`）与 `.zip/.tar.gz` 无感三路合并（`.7z` `<= 4 MiB` 流式读头判冲转整版 PR）+ 并发冲突转管理人员 PR（经 L1 `EncryptedCardDispatching` 发卡，`PERSONAL` 硬限本人裁决）三模极简裁决」实现 **服务端 100% 零文档解析（`[L3 E2EE]`）** 与 **100% 零文件损坏**。
 
 ## 对应未来源码文件（`Sources/LunarBreezeDrive/Stores/`、`Views/`、`Components/` · 单文件 `<= 300` 行）
 - `Stores/DriveSpaceEpochKeyCoordinator.swift` — `DEPT / SHARED` 4/8 槽位后量子纪元信封解封、禁合并 `409` CAS 重生成、`ColdBackupHybridPublicKey` `append-cas` 冷备追加与 `ReadOnlyGrace` 协调器

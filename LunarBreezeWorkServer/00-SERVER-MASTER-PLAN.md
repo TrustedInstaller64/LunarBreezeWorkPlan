@@ -117,23 +117,23 @@
 
 ---
 
-## 6. 已知架构能力边界与威胁模型范围
+## 6. 已知架构能力边界与威胁模型范围（`CB-01 ~ CB-10` 服务端对齐备案）
 
-> **边界声明原则**：本节明示既定架构取舍、物理/OS 资源上限与密码学威胁模型边界，与客户端总纲（`00-CLIENT-MASTER-PLAN.md`）保持端云同源对齐；以下各项属于**有意为之的设计边界而非工程缺陷**，禁止将其混同为 Bug 进行破坏性架构魔改。
+> **边界声明原则**：本节明示既定架构取舍、物理/OS 资源上限与密码学威胁模型边界，与客户端总纲（`00-CLIENT-MASTER-PLAN.md`）及跨网总契约（`../LunarBreezeWorkInterfaces/01-CLIENT-SERVER-WIRE-API-CONTRACT.md` 第 4 节）保持端云同源编号对齐；以下各项属于**有意为之的设计边界而非工程缺陷**，禁止将其混同为 Bug 进行破坏性架构魔改。
 
-1. **全三层云盘与 IM `[L3 E2EE]` 零服务端文档解析、全文搜索与预览边界**：
+1. **`[CB-01]` 全三层云盘与 IM `[L3 E2EE]` 零服务端文档解析、全文搜索与预览边界**：
    - `PERSONAL / DEPT / SHARED` 云盘与 `im_message` 100% 为服务端盲存密文，服务端故意不提供服务器侧全文检索、OCR、Office 在线转码或文档内容预览（原 OnlyOffice 方案已标注为 `Reserved Option` 不参与执行），彻底消除服务端明文文档攻击面；云盘与 IM 全文检索由客户端锁页内存 `ProtectedMemorySearchIndex` 与服务端 L4 热投影索引联邦完成。
-2. **端侧三路合并与 iOS NSE 资源上限对齐边界**：
-   - 与客户端总纲对齐，端侧 `.7z` 仅执行 `<= 4 MiB` 锁页流式读头判冲、`>= 20 MiB` 额外工作集阈值的重型 OOXML 不做端侧内存重打包而直接转交整版 PR；iOS `NotificationServiceExtension` 受系统 `24 MiB` / `30s` 限制仅执行只读 `peek` 解密预览，硬禁挂载 `SwiftData` 或推进持久化棘轮（由主端唤醒后补齐同步）。
-3. **档位 A 盲槽推送与 `4/8` 槽位防放大边界**：
+2. **`[CB-02 / CB-04 / CB-05]` 端侧三路合并、受管热集与 iOS NSE 资源上限对齐边界**：
+   - 与客户端总纲对齐，端侧 `.7z` 仅执行 `<= 4 MiB` 锁页流式读头判冲、`>= 20 MiB` 额外工作集阈值的重型 OOXML 不做端侧内存重打包而直接转交 Mode ② 整版 PR；桌面端仅同步 `<= 2GiB / 30min` 受管热集；iOS `NotificationServiceExtension` 受系统 `24 MiB` / `30s` 限制仅执行只读 `peek` 解密预览，硬禁挂载 `SwiftData` 或推进持久化棘轮（由主端唤醒后补齐同步）。
+3. **`[CB-03]` 档位 A 盲槽推送与 `4/8` 槽位防放大边界**：
    - 单用户活跃设备硬上限 `<= 8` 台（`K_max = 2`），密钥信封统一按 `4` 或 `8` 槽位补齐洗牌以向 DBA 隐藏真实设备数且避免多设备空间线性放大；档位 A 单帧 `offlineBlindPushTickets` 硬限 `<= 512` 张并实施单盲槽 `3s` 合并冷却（`NX PX 3000`），主动在万人级超大群瞬时广播吞吐与防止万倍 APNs 放大轰炸之间选择防放大优先（长远已预留「档位 B+A 按需混合」扩展协议）。
-4. **`SEALED` 态 TLS 双 SPKI 钉扎白名单自举边界**：
+4. **`[CB-06]` `SEALED` 态 TLS 双 SPKI 钉扎白名单自举边界**：
    - `GET /api/admin/vault/unseal/attestation`、`/api/health` 与内网专属 `/metrics` 免 L2 请求封装属显式白名单，受 TLS 1.3 双 SPKI Pinning（与内网隔离）保护；`attestation` 仅返回硬件远程证明 `TPM2_Quote` 与内存一次性 `EphemeralUnsealPQPublicKey`，不暴露任何业务密文或密钥，用于解决 `SEALED` 态首包密码学自举死锁。
-5. **`ServerSFrameMedia` `forcedRandomTwoRelay` 单机自适应回退边界**：
-   - 默认锁定双节点随机盲转发以隐藏员工通话公网 IP；当处于单机评估模式或节点维护导致 `healthyDistinctNodes == 1` 时自动平滑回退为单节点双栈（`UDP + TLS-443`）热备，保证通话连续可用，此单机回退模式下不提供双跳拓扑隔离。
-6. **`29B` 物理块 AAD 解耦版本号与 `O(1)` 历史版本回滚边界**：
+5. **`[CB-07]` `ServerSFrameMedia` `forcedRandomTwoRelay` 单机自适应回退边界**：
+   - 默认锁定房间级锚定双节点随机盲转发以隐藏员工通话公网 IP；当处于单机评估模式或节点维护导致 `healthyDistinctNodes == 1` 时自动平滑回退为单节点双栈（`UDP + TLS-443`）热备（依然 100% 剥离客户端直连 IP），保证通话连续可用，此单机回退模式下不提供物理双跳拓扑隔离。
+6. **`[CB-08]` `29B` 物理块 AAD 解耦版本号与 `O(1)` 历史版本回滚边界**：
    - `.lbvault` 块级 `29B` AAD 绑定不可变 `(storageBlobUUID, plainChunkLen, chunkIndex, flags)` 而不绑定逻辑 `fileVersion`，支持历史版本回滚与 PR 模式 ② 整版采纳免重传 `O(1)` 切换 `storage_key`；该边界严格依赖「每次升版必换全新随机 `32B FileKey`、独立 `"LBVE-META-V1"` 头部及分享链接固化静态 `(bound_version_no, bound_space_epoch)`」组合不变量维持前向/后向隔离。
-7. **L4 `15min` 锁页热投影与硬件双锚点/机密计算 vs Ring-0/物理攻击边界**：
-   - L4 域资产（审批、多维表、Wiki、考勤、日程、CRM）在服务端受控运行时按 RBAC `DataScope` 瞬时加解密，并在锁页内存按需维护 `15min` 自动清零驱逐热投影缓存以消除 `/api/search` 与跨页过滤的 `O(N)` 解密风暴；`--env prod` 依靠「TPM 2.0 `TPM2_PolicyAuthorize` + 机房内网盲哨兵」防御离线拔盘、偷机与镜像篡改，推荐宿主机开启 AMD SEV-SNP / Intel TDX 对抗 Hypervisor 内存快照，**但 L4 威胁模型明示不包含已被攻破的运行期 Linux Ring-0 内核态 Rootkit 或无硬件内存加密（SEV-SNP/TDX）条件下的在线物理总线探测攻击**（极高敏沟通与文件应存放于服务端零密钥的 `[L3 E2EE]` IM 与全三层云盘）。
-8. **CRM 摘要列分级与脱敏查重边界**：
+7. **`[CB-09 / CB-10]` L4 `15min` 锁页热投影与硬件双锚点/机密计算 vs Ring-0/物理攻击边界**：
+   - L4 域资产（审批、多维表、Wiki、考勤、日程、CRM）在服务端受控运行时按 RBAC `DataScope` 瞬时加解密，并在锁页内存按需维护 `15min` 自动清零驱逐热投影缓存以消除 `/api/search` 与跨页过滤的 `O(N)` 解密风暴；`--env prod` 依靠「TPM 2.0 `TPM2_PolicyAuthorize` + 机房内网盲哨兵」防御离线拔盘、偷机与镜像篡改，推荐宿主机开启 AMD SEV-SNP / Intel TDX 对抗 Hypervisor 内存快照，**但 L4 威胁模型明示不包含已被攻破的运行期 Linux Ring-0 内核态 Rootkit、无硬件内存加密（SEV-SNP/TDX）条件下的在线物理总线探测或终端屏幕外部相机物理拍屏**（极高敏沟通与文件应存放于服务端零密钥的 `[L3 E2EE]` IM 与全三层云盘）。
+8. **`[CB-09 细化]` CRM 摘要列分级与脱敏查重边界**：
    - 第 06 表 `crm_contact` 中 `company_name`、`contact_name`、`owner_name`、`stage`、`owner_id`、`owner_dept_id` 与双单列盲索引 `company_norm_hmac`、`phone_e164_hmac` 为支撑立项防撞单与列表筛选的有意设计元数据列，仅 `phone`、`email`、`notes` 执行 `[L4 Enc]`；跨部门 `checkDuplicateContact`（限流 `20 req/min`）有意仅返回 `exists` 与归属人姓名且 `0` 明文泄露手机号、邮箱或跟进备注，属于既定业务防撞单与 RBAC 隔离取舍。

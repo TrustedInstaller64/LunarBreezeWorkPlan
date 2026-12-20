@@ -40,3 +40,22 @@
 ## 3. 跨 WebShell / 公开表单 `63-bit HLC Int64` JSON 精度安全契约
 
 - 全栈主键由 `HLCInt64IDGenerator` 生成正数 `63-bit Int64`（数值 `> 2^53 - 1`）。Apple / Linux 原生 Swift 端与服务端以原生 `Int64` 编解码；面向浏览器引擎（公开收集表单 `/form/:tableId` 与 `DesktopShell` Tauri WebView TS 层）的 JSON 解析器**严禁使用 `JSON.parse` 默认 `number` 转换 64 位 ID**，必须使用自定义 Reviver / `lossless-json` 转为 `BigInt` 或十进制字符串，服务端 `Codable` 入参解码器对 `Int64` 主键字段同时兼容 JSON 整数与十进制数字字符串双格式输入。
+
+---
+
+## 4. 全栈统一已知架构能力边界与威胁模型范围总表（`CB-01 ~ CB-10` · Non-Bug / By Design）
+
+> **跨端治理准则**：下表汇总端云同源锁定的 **10 项客观物理、操作系统与密码学威胁模型边界**（与 Client / Server 总纲第 6 节一一对应）。所有研发与审查活动严禁将下列已知边界误判为实现缺陷（Bug）而破坏五大锁死基线；若后续演进识别出新边界，须及时向操作者说明并增补入表。
+
+| 编号 | 能力边界域 | 固有表现（By Design，非 Bug） | 决定性物理 / OS / 密码学原因与闭环配套 |
+| :---: | :--- | :--- | :--- |
+| **`CB-01`** | 全云盘与 IM `[L3 E2EE]` 零服务端检索与预览 | `/api/search` 不含聊天与云盘命中；服务端无 Office 转码预览（OnlyOffice 标 `Reserved Option` 不执行）。 | 服务端 0 文件密钥、0 文档解析代码以根除服务端 RCE 与拖库泄密；由端侧锁页 `ProtectedMemorySearchIndex` 与服务端 L4 热投影联邦合并检索。 |
+| **`CB-02`** | `.7z` 固实包与 `>= 20 MiB` 大型 Office 文档合并边界 | 并发 `409` 时不做端侧内存重打包/内联块合并，自动转 Mode ② 整版 PR。 | 规避 `.7z` 固实大字典内存尖峰与移动端 `mlock` 配额耗尽；`.7z` 仅用 `<= 4 MiB` 锁页流式读头判冲，交审核人 `O(1)` 切换物理块指针。 |
+| **`CB-03`** | 档位 A 零图谱盲槽配额与 `3s` 合并冷却 | 单用户 `<= 8` 台活跃设备（`4/8` 洗牌槽位）、单帧 `<= 512` 张盲票、单槽 `3s` 合并唤醒。 | 隐藏真实设备数并阻断零社交图谱前提下恶意客户端发起万倍 APNs/FCM 放大轰炸（长远已预留 `B+A` 混合扩展协议）。 |
+| **`CB-04`** | iOS `NSE` `30s / 24 MiB` 只读 `peek` 隔离 | 通知扩展仅只读 `peek` 预览，不挂载 SwiftData、不推进持久化 1v1 棘轮。 | 严守 iOS 扩展内存/超时硬红线，从根源杜绝跨进程 SQLite 文件锁触发系统 `0xdead10cc` 强杀崩溃与棘轮错位。 |
+| **`CB-05`** | 桌面受管热集（`<= 2GiB/30min`）与 Win 句柄补删 | `~/LunarBreezeDrive/` 不做 TB 级全盘常驻明文镜像；Win 独占句柄锁文件在下次启动第 0 步强清。 | 最小化落盘明文暴露窗口；兼容 Windows NTFS 独占句柄语义，退登即刻抹零内存密钥并由持久化墓碑队列启动首步清场。 |
+| **`CB-06`** | `SEALED` 冷启动 3 条免 L2 请求封装白名单 | `/api/health`、内网 `/metrics` 与 `/api/admin/vault/unseal/attestation` 免 L2 会话信封。 | 受 TLS 1.3 双 SPKI Pinning 保护，零业务机密下发 `TPM2_Quote` 与内存一次性临时后量子公钥以完成冷启动 Shamir 分片密码学自举。 |
+| **`CB-07`** | SFrame 通话在单机部署下的单跳自适应回退 | `healthyDistinctNodes == 1` 时置 `isSingleNodeRelayFallback = true` 经单节点双栈中继接通。 | 仍 100% 剥离客户端 `host/srflx` 直连 IP 保隐私，但在单机物理拓扑下客观无第 2 跳隔离节点，保障单机可用性。 |
+| **`CB-08`** | `.lbvault` `29B` 物理块 AAD 解耦逻辑版本号 | 数据块 `29B` AAD 绑不可变 `storageBlobUUID`（版本号绑 `55B` 元头部），支撑 `O(1)` 回滚与整版 PR。 | 配合「每次升版必换全新随机 `32B FileKey` + 新 `storageBlobUUID` + 分享绑定静态 `bound_version_no`」完整保障前后向版本隔离。 |
+| **`CB-09`** | L4 业务域服务端锁页瞬时解密与 CRM 摘要分级 | 审批/多维表/Wiki/考勤/日程/CRM 在服务端锁页内存按 `DataScope` 瞬时解密计算与 `15min` 热投影；CRM 摘要列支持 `20 req/min` 盲索引查重。 | 服务端执行规则路由与公式重算的必要条件；`prod` 靠「TPM 2.0 + 盲哨兵」（推荐 SEV-SNP/TDX）防护，但不包含宿主机 Linux Ring-0 内核失陷或物理内存总线探针（绝密内容应入 L3 E2EE）。 |
+| **`CB-10`** | 终端反截屏/锁页渲染 vs Ring-0 与物理相机拍屏 | 防截屏表面与 `< 0.5ms` 光栅化即焚无法物理阻止外部相机对着屏幕拍照或终端 Ring-0 Rootkit。 | 受人眼可见光学物理定律与宿主 OS 特权级边界制约；端侧软件模型聚焦防御冷盘失窃、外设 DMA、Swap 落盘与未提权恶意进程。 |

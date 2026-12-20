@@ -12,7 +12,7 @@
      - **Linux `lbw`**：检查 `/sys/class/iommu/` 非空、`/proc/cmdline` 无直通参数且数据挂载卷运行于 `CRYPT-LUKS*` 之上；分别按故障场景打印 **`[LB-DMA-ERR-301 / 302 / 303]`** 并立即退出；同时启用 `prctl(PR_SET_DUMPABLE, 0)` 与 `#if os(Linux)` `MADV_DONTDUMP`。
 2. **GUI 与 CLI 100% 同核同权（L0 + L1 跨平台同源复用）**：
    - **macOS**：`lbw` 与 `LunarBreezeWork.app` 共同链接 **`LunarBreezeEngines`、`LunarBreezeVault`、`LunarBreezeStorage`、`LunarBreezeNetworking`、`LunarBreezeMediaVoice`**，共用 Data Protection Keychain、CloudKit 密文库、无 UI 云盘 CAS 同步核与受保护内存索引；
-   - **Linux**：L1 四包通过 `#if canImport(SwiftData)` / `SQLite3` + `AsyncHTTPClient` 解耦 Apple 独占框架，使 Linux `lbw` 直接同核编译 **L0 三包 + L1 四包** 为原生 Swift 6.4 二进制（通话自动协商免专利 `.opus48kFallback510k`），使用 TPM 2.0 / `libsecret` + `keyctl` 保护独立子设备密钥，支持在无头 SSH 终端以 **UTF-8 半块字符（`▀▄█`）渲染二维码**供 iPhone 扫码经 7-Emoji SAS + 两阶段 `ACK` 完成登录批准与全域密钥归档移交。
+   - **Linux**：L1 四包通过 `#if canImport(SwiftData)` / `SQLite3` + `AsyncHTTPClient` 解耦 Apple 独占框架，使 Linux `lbw` 直接同核编译 **L0 三包 + L1 四包** 为原生 Swift 6.4 二进制（通话自动协商免专利 `.opus48kFallback510k`，异步语音条通过 Apache-2.0 AOSP `Cixheaacd` 纯内存互解 Apple `AAC-LC`），使用 TPM 2.0 / `libsecret` + `keyctl` 保护独立子设备密钥，支持在无头 SSH 终端以 **UTF-8 半块字符（`▀▄█`）渲染 `~110B` `lbpair://v1?code=&th=` 光通道哈希钉扎二维码**供 iPhone 扫码经 7-Emoji SAS、`consume` Ed25519 PoP 验签与轨道二 `ACK` 完成登录批准及全域密钥归档（含 `accountRecallMasterSeed`）移交。
 3. **全端 100% 本地离线自动语音转文字（On-Device Auto-STT）**：严禁任何音频出站调用云端 ASR；发送端实时直转随密文发出，接收端无转写语音自动在内存解密补转，GUI 气泡与 CLI 消息流行内直出文字。
 4. **Ollama 风零框线流式 REPL + 显式确认下载**：不使用 `ncurses` 全屏框线牢笼；收到文件仅展示解密元数据卡片，经用户显式执行 `/save` 后按四道安全护栏流式写出至 `~/Downloads`（Linux 优先 `$XDG_DOWNLOAD_DIR`）。
 
@@ -62,5 +62,5 @@
 
 1. **精准落盘目录**：macOS 写出至 `~/Downloads`；Linux 优先遵循 `$XDG_DOWNLOAD_DIR`。
 2. **`.lbvault` `4MB` 流式验签 + 零化世代号复核 + `.part` 原子重命名**：凭短期 `X-LB-Capability` 流式拉取并逐块校验 `AES-256-GCM` Tag 与全文件 SHA-384，写 `.lbw_<uuid>.part` 完毕后**复核 `VaultLifecycleController` 零化世代号未发生锁屏跳变**，方可执行原子 `moveItem`（失配或失败立刻抹除残片，内存 `< 16MB`）。
-3. **路径穿越与 ANSI 注入清洗**：仅取最后路径组件，剥离 `/`、`\`、`..`、NUL 与全部控制字符/ANSI 转义序列；`.` 开头隐藏文件名强制前置 `_`（防覆盖 `.zshrc`）。
-4. **防同名覆盖与去执行位**：同名自动递增为 `报告 (1).pdf`，POSIX 权限锁定 `0o644`（严禁 `+x`）。
+3. **路径穿越、Unicode Bidi 与 ANSI 注入清洗**：仅取最后路径组件，剥离 `/`、`\`、`..`、NUL、Unicode Bidi 控制符（`U+202A..202E, U+2066..2069`）与全部控制字符/ANSI 转义序列；`.` 开头隐藏文件名强制前置 `_`（防覆盖 `.zshrc`）。
+4. **防同名覆盖、去执行位与隔离属性**：同名自动递增为 `报告 (1).pdf`，POSIX 权限锁定 `0o644`（严禁 `+x`，macOS 同步写入 `com.apple.quarantine` 激活 Gatekeeper）。
