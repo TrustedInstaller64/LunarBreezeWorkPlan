@@ -6,13 +6,13 @@
 
 ## 1. 核心设计原则：反 DMA 先行、同核同权、极简流式、零明文出站
 
-1. **启动第 0 步强制硬件反 DMA 门禁**：
-   - `lbw`（macOS 与 Linux）在解封本机密钥、打开本地密文库、连接宿主套接字或发起网络请求前，必须先执行 `LunarBreezeVault.DMAProtectionChecking`：
-     - **macOS `lbw`**：未通过时向 `stderr` 打印 **`[LB-DMA-ERR-101]`** 并以非零退出码终止；
-     - **Linux `lbw`**：检查 `/sys/class/iommu/` 非空、`/sys/kernel/iommu_groups/` 有效且 `/proc/cmdline` 无 `iommu=pt` / `iommu=off` / `iommu.passthrough=1`；场景 A 打印 **`[LB-DMA-ERR-301]`**、场景 B 打印 **`[LB-DMA-ERR-302]`** 并立即退出；同时启用 `prctl(PR_SET_DUMPABLE, 0)` 与 `MADV_DONTDUMP`。
-2. **GUI 与 CLI 100% 同核同权**：
-   - **macOS**：`lbw` 与 `LunarBreezeWork.app` 共同链接独立无 UI 包 **`LunarBreezeVault`、`LunarBreezeStorage`、`LunarBreezeNetworking`、`LunarBreezeMediaVoice`**，共用 iCloud Data Protection Keychain、CloudKit 密文归档库与受保护内存搜索索引，免重复扫码直连对话；
-   - **Linux**：直接复用 **`LunarBreezeCrypto`、`LunarBreezeModels`、`LunarBreezeEngines`** 编译为原生 Swift 6 二进制，使用 TPM 2.0 / `libsecret` + `keyctl` 保护独立子设备密钥（`X25519 + ML-KEM-1024`），支持在纯无头 SSH 终端以 **UTF-8 半块字符（`▀▄█`）渲染二维码**供 iPhone 扫码刷 Face ID 完成登录批准与会话密钥移交。
+1. **启动第 0 步强制「硬件反 DMA + 免提权 OS 全盘加密」双硬门禁**：
+   - `lbw`（macOS 与 Linux）在解封本机密钥、打开本地密文库、检出同步热集、连接宿主套接字或发起网络请求前，必须先执行 `LunarBreezeVault.DMAAndFullDiskEncryptionChecking`：
+     - **macOS `lbw`**：校验 Apple DART/VT-d 与系统数据卷 APFS FileVault 状态，未通过时向 `stderr` 打印 **`[LB-DMA-ERR-101]`** 或 **`[LB-DMA-ERR-102]`** 并以非零退出码终止；
+     - **Linux `lbw`**：检查 `/sys/class/iommu/` 非空、`/proc/cmdline` 无直通参数且数据挂载卷运行于 `CRYPT-LUKS*` 之上；分别按故障场景打印 **`[LB-DMA-ERR-301 / 302 / 303]`** 并立即退出；同时启用 `prctl(PR_SET_DUMPABLE, 0)` 与 `#if os(Linux)` `MADV_DONTDUMP`。
+2. **GUI 与 CLI 100% 同核同权（L0 + L1 跨平台同源复用）**：
+   - **macOS**：`lbw` 与 `LunarBreezeWork.app` 共同链接 **`LunarBreezeEngines`、`LunarBreezeVault`、`LunarBreezeStorage`、`LunarBreezeNetworking`、`LunarBreezeMediaVoice`**，共用 Data Protection Keychain、CloudKit 密文库、无 UI 云盘 CAS 同步核与受保护内存索引；
+   - **Linux**：L1 四包通过 `#if canImport(SwiftData)` / `SQLite3` + `AsyncHTTPClient` 解耦 Apple 独占框架，使 Linux `lbw` 直接同核编译 **L0 三包 + L1 四包** 为原生 Swift 6.4 二进制（通话自动协商免专利 `.opus48kFallback510k`），使用 TPM 2.0 / `libsecret` + `keyctl` 保护独立子设备密钥，支持在无头 SSH 终端以 **UTF-8 半块字符（`▀▄█`）渲染二维码**供 iPhone 扫码经 7-Emoji SAS + 两阶段 `ACK` 完成登录批准与全域密钥归档移交。
 3. **全端 100% 本地离线自动语音转文字（On-Device Auto-STT）**：严禁任何音频出站调用云端 ASR；发送端实时直转随密文发出，接收端无转写语音自动在内存解密补转，GUI 气泡与 CLI 消息流行内直出文字。
 4. **Ollama 风零框线流式 REPL + 显式确认下载**：不使用 `ncurses` 全屏框线牢笼；收到文件仅展示解密元数据卡片，经用户显式执行 `/save` 后按四道安全护栏流式写出至 `~/Downloads`（Linux 优先 `$XDG_DOWNLOAD_DIR`）。
 
@@ -24,7 +24,7 @@
 2. **双活协调状态机（`LunarBreezeStorage.EngineRuntimeCoordinator`）**：
    - **协调套接字**：macOS 位于 `group.<ORG_IDENTIFIER>.LunarBreezeWork/runtime/engine.sock`；Linux 位于 `$XDG_RUNTIME_DIR/lunarbreeze/engine.sock`（`tmpfs` `0o600`）；
    - **模式 A · 独立直连（GUI 未运行）**：`lbw` 直接持有双 `ModelContainer` / 密文 SQLite 写锁与 `/ws/im` 长连接；
-   - **模式 B · IPC 零延迟附着（GUI 运行中）**：`lbw` 通过本地 Unix Domain Socket / XPC 附着至 GUI 单实例核心引擎，彻底杜绝 SQLite `BUSY` 写锁争抢，终端发消息 GUI `0ms` 上屏；关闭 GUI 时 `< 300ms` 自动平滑接管为模式 A。
+   - **模式 B · IPC 零延迟附着（GUI 运行中）**：`lbw` 通过本地 Unix Domain Socket / XPC 附着至 GUI 单实例核心引擎，彻底杜绝 SQLite `BUSY` 写锁争抢，终端发消息 GUI `0ms` 上屏；关闭 GUI 时 `< 300ms` 自动生成全新随机 `16B connEpochNonce` 平滑接管为模式 A（彻底避免轨道二 `seq` 回退触发 `403` 死锁）。
 
 ---
 
@@ -49,6 +49,7 @@
 | `/chats` / `/unread` | 无框极简列出活跃会话及未读计数 |
 | `/save [#f编号]` / `/ignore` | **显式同意下载**：流式验签解密待收 `.lbvault` 至 `~/Downloads` / 忽略下载提示 |
 | `/send <本地路径>` | 将本地文件按 `4MB` `.lbvault` 分块流式加密发送（支持拖入终端自动填路径） |
+| `/checkout <云盘路径>` / `/sync` | 桌面/Linux 终端按需检出云盘文件至 `~/LunarBreezeDrive/` 外部编辑 / **一键触发端侧三路自动合并升版（冲突则引导提交管理人员 PR）** |
 | `/voice` / `/play [#v编号]` | 终端快捷录音（内存环形缓冲 + 实时本地转写预览）/ 纯内存解密播放语音原声 |
 | `/approve <#a编号> [意见]` | 在终端直接同意/驳回（`/reject`）「审批助手」推送的待审单据 |
 | `/recall` / `/search <词>` | 撤回 120 秒内本人消息 / 检索端侧受保护内存索引（聊天正文 + 语音转写 + 文件名） |
@@ -59,7 +60,7 @@
 
 ## 5. 文件落盘 `~/Downloads` 四道安全护栏
 
-1. **沙盒精准授权**：macOS 启用 `com.apple.security.files.downloads.read-write = true`；Linux 遵循 `$XDG_DOWNLOAD_DIR`。
-2. **`.lbvault` `4MB` 流式验签 + `.part` 原子重命名**：逐块校验 `AES-256-GCM` Tag 与全文件 SHA-384，写 `.lbw_<uuid>.part` 成功后原子 `moveItem`，失败立刻抹除残片，内存 `< 16MB`。
+1. **精准落盘目录**：macOS 写出至 `~/Downloads`；Linux 优先遵循 `$XDG_DOWNLOAD_DIR`。
+2. **`.lbvault` `4MB` 流式验签 + 零化世代号复核 + `.part` 原子重命名**：凭短期 `X-LB-Capability` 流式拉取并逐块校验 `AES-256-GCM` Tag 与全文件 SHA-384，写 `.lbw_<uuid>.part` 完毕后**复核 `VaultLifecycleController` 零化世代号未发生锁屏跳变**，方可执行原子 `moveItem`（失配或失败立刻抹除残片，内存 `< 16MB`）。
 3. **路径穿越与 ANSI 注入清洗**：仅取最后路径组件，剥离 `/`、`\`、`..`、NUL 与全部控制字符/ANSI 转义序列；`.` 开头隐藏文件名强制前置 `_`（防覆盖 `.zshrc`）。
 4. **防同名覆盖与去执行位**：同名自动递增为 `报告 (1).pdf`，POSIX 权限锁定 `0o644`（严禁 `+x`）。

@@ -9,61 +9,57 @@
 1. **同源密码栈实现**：服务端引入共享包 `LunarBreezeCrypto`，在 Linux 下链接 `apple/swift-crypto`（底层 Google BoringSSL 汇编内核，自动启用 Intel/AMD `VAES`/`AES-NI`/`AVX2` 或 ARM64 Crypto 指令集）。若所选发行版顶层未公开 `MLKEM1024` Swift 包装类型，由 `LunarBreezeCrypto/LinuxMLKEMBridge.swift` 薄封装 `CCryptoBoringSSL` 的 `MLKEM1024_generate_key` / `MLKEM1024_encap` / `MLKEM1024_decap`，与 Apple `CryptoKit` 及桌面 `aws-lc-rs` **100% 字节级互通**。
 2. **服务端进程反转储与锁页保护**：
    - 启动入口第一时间调用 `ProcessDumpGuard.hardenCurrentProcess`（Linux 执行 `prctl(PR_SET_DUMPABLE, 0)` 并设置 `RLIMIT_CORE = 0`）；
-   - 服务端静态后量子私钥、审批机器人 `BotKeyPair`、`LB_SERVER_MASTER_KEY` 及瞬时解密缓冲一律存放于 `LunarBreezeCrypto.SecureBuffer`（`mmap` + `mlock` + `MADV_DONTDUMP` + 前后 `PROT_NONE` 哨兵页），用毕即刻 `memset_s` / `explicit_bzero`。
+   - 服务端静态后量子私钥、L4 持久化的审批机器人 `BotKeyPair`（带超管硬件主钥签发的可轮换 `SYSTEM_BOT_ONLY` 受限证书）、`LB_SERVER_MASTER_KEY`、锁页内存 `15min` L4 热投影索引及瞬时解密缓冲一律存放于 `LunarBreezeCrypto.SecureBuffer`（`Atomic<Int>` 读者计数 + `64B` Canary 掩码 Locked Slab Arena + `#if os(Linux)` `MADV_DONTDUMP`），用毕即刻 `memset_s` / `explicit_bzero`（容器编排显式声明 `cap_add: [IPC_LOCK]` 与 `ulimits.memlock: -1`）。
 3. **机密计算宿主机要求**：公网生产部署推荐运行于开启 **AMD SEV-SNP** 或 **Intel TDX** 的机密计算节点（或开启宿主机 BIOS **AMD SME / Intel TME** 物理内存总线 AES 实时加密），防止云宿主机 Hypervisor 内存快照或物理冷启动攻击。
 
 ---
 
 ## 2. L2 · 服务端三轨后量子加密网关协议
 
-服务端 `L2PQCryptoMiddleware` 强制拦截所有非健康探针流量，拒绝任何未封装明文业务报文：
+服务端 `L2PQCryptoMiddleware` 强制拦截所有非豁免流量，仅对 `/api/health`、内网 `/metrics` 与零机密硬件远程证明只读端点 `GET /api/admin/vault/unseal/attestation`（受 TLS 1.3 双 SPKI Pinning 保护，解决客户端获取 `EphemeralUnsealPQPublicKey` 前的首包先有鸡先有蛋自举问题）放行免 L2 请求封装，拒绝任何其他未封装明文业务报文：
 
-1. **轨道一 · 未登录 0-RTT 后量子首包解封**：
-   - 适用路由：`/api/brand/public`、`/api/auth/invite/verify`、`/api/auth/passkey/register/*`、`/api/auth/passkey/login/*`、`/api/auth/pairing/init`、以及开启开关时的公开收集表单 `/api/bitables/public/*`；
-   - 服务端使用静态混合私钥（支持主备双版本 `skid` 平滑轮换）解封请求，验证时间戳 `|now - ts| <= 60s`，并在 Redis 执行 `SET lb:pq0rtt:replay:{reqId} 1 NX EX 120` 原子防重放（若已存在则立即拒绝返回 `403`）；响应体使用请求内嵌的客户端临时公钥封装返回。
-2. **轨道二 · 已登录控制面双向防重放会话信封**：
-   - 登录或扫码配对成功时，服务端在 Redis `lb:session:{sid}` 存储双向会话密钥 `(C2S_Key, S2C_Key)`、`userId`、`deviceId`、`tokenVersion` 及 **64 位单调序号滑动窗口位图**；
-   - 每条 REST 请求与 `/ws/im` WebSocket 帧均强制校验 `AAD = v1|sid|HTTPMethod|NormalizedPath|Seq|Ts` 与序号位图，任何跨路径移植、重放、序号回退或篡改立即阻断并记录安全告警。
-3. **轨道三 · `.lbvault` 本地加密 POSIX 卷零缓冲流式校验与分级盲签鉴权**：
-   - 物理块存储锁定**仅本地加密 POSIX 挂载卷（`LocalPOSIXBlobBackend`）**；针对 `/api/drive/chunks/*` 与 `/api/drive/files/{id}/download`，服务端采用 `Hummingbird 2` 原生 `AsyncSequence<ByteBuffer>` 零缓冲回压管道核验 `39B "LBVE"` 魔数头与块级元数据长度，禁止整包聚合进内存；
-   - **按空间分级盲签**：IM 聊天附件与 `PERSONAL` 个人云盘强制启用 `LunarBreezeCrypto.BlindedUploadAuthenticator` 核验 `X-LB-Blind-Pubkey / X-LB-Blind-Ts / X-LB-Blind-Sig` 三头无状态签名，确保服务端访问日志 **100% 零 `user_id <-> UUID.lbvault` 暴露**；`DEPT / SHARED` 走标准 L2 会话鉴权与企业审计留痕。
+1. **轨道一 · 未登录 0-RTT 后量子首包解封（完整白名单与独立去重池）**：
+   - 适用路由：`/api/brand/public`、`/api/auth/invite/activate`、`/api/auth/passkey/assertion/*`、`/api/auth/pairing/init`、`/api/auth/pairing/consume`、`/api/auth/recovery/*`、`/api/push/blind-slots/*`、`POST /api/admin/vault/unseal/share`、`POST /api/admin/vault/reanchor` 以及开启开关时的公开收集表单 `/api/bitables/public/*`（注：`POST /api/auth/pairing/ack` 必须在子设备拿到 `sid` 后走**轨道二**强校验 `caller.deviceID`，防第三方匿名抢先擦除配对密钥包）；
+   - 服务端使用静态混合私钥解封请求（**`SEALED` 态下 `POST /api/admin/vault/unseal/share` 与 `POST /api/admin/vault/reanchor` 统一由锁页内存现生不落盘的一次性 `EphemeralUnsealPQKeyPair` 解封首包**），验证时间戳 `|now - ts| <= 60s`，并在**与主会话隔离的独立 0-RTT 去重池**执行 `SET lb:pq0rtt:replay:{reqId} 1 NX EX 120` 原子防重放（防止恶意洪泛驱逐主会话 Redis 内存）；响应体使用请求内嵌的客户端临时公钥封装返回。
+2. **轨道二 · 已登录控制面 `(connEpochNonce, streamKind, seq)` `2048` 位滑窗会话信封**：
+   - 登录或两阶段扫码配对成功时，服务端在 Redis `lb:session:{sid}` 存储双向会话密钥 `(C2S_Key, S2C_Key)`、`userId`、`deviceId`、`tokenVersion`，并按 `(sid, connEpochNonce 16B, streamKind: REST|WS_C2S|WS_S2C)` 独立维护 **`2048` 位单调序号滑动窗口**（WS 帧 `HTTPMethod` 固定填 `"WS"`）；
+   - 新连接或 CLI `< 300ms` 双活接管自动生成新 `connEpochNonce`，彻底根除并发慢 REST 请求与高频 WS 帧争抢 `64` 位窗口导致的误判 `403` 及进程崩溃回退死锁。
+3. **轨道三 · `.lbvault` 本地加密 POSIX 卷零缓冲流式校验与统一 `X-LB-Capability` 鉴权（废止伪盲签）**：
+   - 物理块存储锁定**仅本地加密 POSIX 挂载卷（`LocalPOSIXBlobBackend`）**；针对 `PUT /api/drive/chunks/{uploadId}/{idx}` 及当前/历史版本/PR 候选/分享下载流，采用 `Hummingbird 2` `AsyncSequence<ByteBuffer>` 零缓冲回压管道校验 `4B frameLen`、`X-LB-Chunk-SHA384` 与块级长度，禁止整包聚合进内存；
+   - **彻底废除 `X-LB-Blind-*` 伪盲签，全数据面统一采用 `X-LB-Capability` Header 短期票据**（`exp <= 300s`，严禁入 URL Query）：云盘控制面核验对象归属/空间权限与第 35 表 `drive_chunk_upload` 租约后签发（`PERSONAL` 盘访问日志 0 `user_id` 落盘且 100% 阻断跨用户 `fileID` IDOR 拖库）；IM 附件在 `chunks/init` 返回由根密钥 `K_root` 稳定域密钥 `K_im_obj_proof` 计算的 `objectProofHMAC` 直嵌 E2EE 消息密文，转正即置空第 35 表 `user_id`，接收端凭 `objectProofHMAC` 零查归属表换取 `300s` 下载流票据。
 
 ---
 
-## 3. L3 零社交图谱盲存储、独立临时无痕聊天、档位 A 纪元盲推与「审批助手」投递
+## 3. L3 零社交图谱盲存储、1v1 单向子链、独立临时聊天、档位 A 盲推与受限 Bot 证书
 
-1. **Sealed Sender 盲发件人与零知识撤回（无 `sender_id` 落库）**：
-   - 服务端接收 IM 消息时，仅在内存态核验当前 L2 会话所属 `user_id` 是目标 `conversation_id` 的活跃 `im_member`、且外层密文长度符合 `256B`（或合并转发 `1KB/4KB` 粗桶）分桶规范，**落库 `im_message` 时绝不记录 `sender_id`、`mentions_json` 或 `reactions_json`**；
-   - **零知识本人 120s 撤回**：发信端在写库时提交 `32B recall_commitment = SHA384(recallPreimage)[0..<32]`；撤回请求仅需在 `created_at <= 120s` 内出示原像 `recallPreimage`，服务端常数时间验证哈希相等即可执行撤回并自动取消置顶。
+1. **Sealed Sender 全字段签名、1v1 单向子链与零知识撤回（无 `sender_id` 落库）**：
+   - 服务端接收 IM 消息时，核验活跃 `im_member`、未命中 `im_conversation.rotation_required` 脏纪元写屏障且外层密文符合 `256B`（转发包 `1KB/4KB`）分桶规范；1v1 会话支持禁撤回控制帧 `SEALED_SENDER_CHAIN_INIT` 与外层动态盲化 `2B blinded_chain_id`；内层设备防伪签名强制覆盖 `SealedInnerMessageEnvelope` 全字段 Canonical Transcript；
+   - **零知识本人 120s 撤回**：撤回时强制校验调用者仍属当前会话活跃 `im_member`、`outer_frame_kind != 'SEALED_SENDER_CHAIN_INIT'`、`created_at <= 120s` 且常数时间匹配完整 **`48B` 盐化 `SHA-384` 承诺** `SHA384("LB-RECALL-COMMIT-V1" || conversation_id || client_msg_uuid || recallPreimage) == recall_commitment`（`192-bit` 抗 Grover 量子原像安全，1v1 外层 `ratchet_chain_index` 经 `HMAC-SHA384` 异或掩码落库防多设备聚类）。
 2. **对标 GPT/Gemini 的独立临时无痕聊天（普通持久会话 100% 不启用阅后即焚）**：
-   - 普通会话（`DIRECT / GROUP / BOT_APPROVAL`）恒不设任何过期清理，100% 杜绝办公记录意外丢失；
-   - 独立临时聊天（`TEMPORARY_DIRECT / TEMPORARY_GROUP`）与普通会话彻底隔离，附件强制写入专属 `IM_EPHEMERAL_ATTACHMENT` 隔离空间；一旦参与方（1v1 任一方，临时群发起人/群主）点击「结束临时聊天」或连续闲置满 `24h`，服务端单事务**先定长零字节覆写、再整会话连根物理删除（会话 + 成员 + 4 槽位信封 + 全部消息 + `IM_EPHEMERAL_ATTACHMENT` `.lbvault` 块）**并广播全端 `< 5ms` 零残留擦除。
-3. **群组纪元严禁合并 CAS 与 4 槽位洗牌信封**：
-   - 客户端上传 `im_conversation_key_envelope` 时按每成员 **4 槽位随机诱饵补齐洗牌 + `2B` 加密密钥指示符（`key_indicator`）**批量写入；服务端执行 `SQLKit` 原子 CAS，并发冲突立即返回 `409 Conflict` 驱动败方重生成随机密钥。
-4. **档位 A 零内存图谱盲槽加密推送（`ServerBlindPush` · 预留长远 B+A 接口）**：
-   - 当前仅实施**档位 A**：服务端连运行内存/Redis 都不建立 `user_id -> IM blind_slot_id` 映射；IM 离线唤醒由发送端随消息提交绑定会话纪元盲化授权的 `BlindPushTriggerTicketDTO`（踢人或吊销设备推进 `epoch` 后前成员持有的旧票立即作废），服务端主动提醒走客户端单独注册的 `SYSTEM_BOT_DEDICATED` 第 2 盲槽；协议层完整预留长远 `tierBPlusAHybridEphemeralHMAC` 接口。
-5. **审批助手机器人（`BOT_APPROVAL`）**：服务端持有独立后量子身份 `BotKeyPair`，按 4 槽位洗牌封装 `BOT_APPROVAL` 纪元信封并推送 `256B` 填充的加密互动审批卡片。
+   - 普通会话恒不设过期清理；独立临时聊天（`TEMPORARY_DIRECT / TEMPORARY_GROUP`，强量纲 `DurationSeconds` 默认 `86400s`）附件写入专属 `IM_EPHEMERAL_ATTACHMENT` 空间（离线热备硬性排除该空间）；点击结束或闲置满 `24h` 即单事务级联覆写硬删并广播全端 `< 5ms` 清零。
+3. **群/云盘持久化脏纪元写屏障与禁合并 CAS（`K_max = 2`）**：
+   - 单用户活跃未吊销设备硬上限 `<= 8` 台（`4` 或 `8` 洗牌槽位 + `2B key_indicator`）；一旦发生设备吊销、员工停用或跨部门调岗，服务端原子置位关联群（第 14 表）与云盘空间（第 42 表）`rotation_required = TRUE`，强制首个发信/传文件在线端先完成 `409` CAS 纪元旋转后方可写入。
+4. **档位 A 盲槽推送（去重 + `3s` 冷却）与第 2 盲槽 L4 绑定**：
+   - 第 11 表 `push_blind_subscription` 保持零 `user_id/device_id`；服务端对单帧 `offlineBlindPushTickets` 按 `blindSlotID` 去重限额并设 **单槽 `3s` 合并唤醒冷却窗口**（彻底阻断万倍 APNs 放大轰炸）；客户端在轨道二将 `SYSTEM_BOT_DEDICATED` 第 2 盲槽凭证经 `[L4 Enc]` 绑定至 `auth_user_device.system_blind_slot_envelope`（吊销即清空），闭合审批/催办/会议提醒寻址。
+5. **可轮换受限审批机器人证书链（`SYSTEM_BOT_ONLY`）**：`BotKeyPair` 经 L4 持久化，企业初始化时由创始超管硬件主钥交叉签发 `KeyUsage = SYSTEM_BOT_ONLY` 受限证书（支持轮换；客户端仅在 `BOT_APPROVAL` 会话接受该证书，硬禁入任何普通 `DIRECT / GROUP` 会话）。
+6. **全三层企业云盘 `[L3 E2EE]` 盲存、租约消费与冲突 PR 协同**：`sync-cas` 与创建 PR 强制在事务内通过双模 `session.rowWriteLockClause` 消费第 35 表 `drive_chunk_upload` 租约（防跨空间块嫁接）并由 `OrphanBlobLeaseReaperActor` 清扫孤儿块；分享绑静态版本；`PERSONAL` 盘 PR 硬限 `author_user_id` 本人裁决；宿主注入 `WikiMediaAccessAuthorizing` 实时核验 `wiki_space_acl` 签发 `WIKI_MEDIA` 流票据。
 
 ---
 
-## 4. L4 · 生产强制「TPM 2.0 ⊕ 机房盲哨兵」双机硬件锚点与结构化列 `zstd` 密文落盘
+## 4. L4 · 生产双机硬件锚点（`4-Pro`）、`TPM2_Quote` 分步解锁、填充压缩与热投影索引
 
-1. **生产环境（`--env prod`）强制双机硬件锚点启动（防拔盘、防篡改、防整机搬离机房自启）**：
-   - 服务器磁盘 **0 明文 `LB_SERVER_MASTER_KEY`**；根主密钥拆为 **`2-of-2` 异或双锚点 `K_master = K_tpm ⊕ K_anchor`**，辅以 **Shamir `2-of-3` 离线门限主权兜底**：
-     - **锚点一 · 本机 TPM 2.0 四层 PCR 锁死（`/dev/tpmrm0` + BSD-2-Clause `libtss2-esys`）**：硬绑定 `PCR 0,2`（UEFI 固件）、`PCR 4,7`（Secure Boot 证书链）、`PCR 8,9`（GRUB 与内核参数如 `iommu.strict=1`）、`PCR 15`（`systemd` 拉起前扩展写入的 `lb-server` 容器镜像 SHA-384）；
-     - **锚点二 · 机房独立内网盲哨兵节点（McCallum-Relyea 盲化椭圆曲线交换）**：部署于机房独立安全网段微节点，哨兵自身完全不知晓 `K_master` 或 `K_anchor`，仅对盲化椭圆曲线点执行无状态点乘；
-   - **刚性门禁与无人值守恢复**：`--env prod` 启动时，**必须本机 TPM 2.0 四层 PCR 校验通过 且 内网盲哨兵在线盲算成功**，方可在 **`< 30ms` 内全自动无人值守合成 `LB_SERVER_MASTER_KEY` 直入 `mlock` `SecureBuffer`**；一旦单机缺少盲哨兵、整机被抱出机房、硬盘被拔/快照被拷、或二进制被篡改，进程**绝不降级解锁**，立即停留在 `SEALED` 锁定态并告警，仅允许两位管理员经 L2 0-RTT 后量子通道推入 **Shamir `2-of-3` 分片**手动 `Unseal`（合法升级内核或换主板时支持一键 `Unseal + Re-seal`）。
-2. **结构化大 JSON 列透明锁页 `zstd` 压缩 + `DBSchema` 行列主键 AAD 绑定加密**：
-   - **覆盖范围**：审批模板/实例/任务意见、多维表 Schema/单元格/自动化配置、Wiki 文档 `blocks_json`/HTML/评论、`DEPT` & `SHARED` & `WIKI_MEDIA` 云盘物理 `.lbvault` 块、考勤打卡坐标/IP/申诉理由、日程详情、公告通知、CRM 客户联系方式与 `sys_setting` 外部密钥；
-   - **压缩后加密流水线**：针对 Wiki `blocks_json`、多维表 `cells_json`、审批大表单 `form_data_json` 等大体积结构化 JSON 列，在 `L4ColumnSealing` 内部先经 **`LunarBreezeCrypto.SecurePayloadCompressing`（锁页 `zstd level 3`，硬解压上限 `16 MiB`）** 缩减 `70%~85%` 体积，再以预分配主键和静态 `DBSchema` 表列名常量派生 `AAD = tableName|columnName|rowPK` 执行硬件 `AES-256-GCM` 单次原子 `INSERT` 落盘；收到 Linux `SIGTERM` 时由 `Hummingbird 2` `ServiceGroup` 逆序在 **`< 5ms` 内清零全部主密钥环**。
+1. **生产环境（`--env prod`）双机锚点、`TPM2_PolicyAuthorize` 与 `TPM2_Quote` 分步解锁**：
+   - 根主密钥拆为 `K_root = K_tpm ⊕ K_anchor`：**锚点一**本机 `/dev/tpmrm0` 校验 `PCR 0,2,4,7,8,9` 且 **`PCR 15` 采用 `TPM2_PolicyAuthorize` 绑定企业发布签名公钥**（合法签名镜像常规发版免人工输分片平滑重启）；**锚点二**机房独立内网盲哨兵（**强制钉死 Tang 签名公钥 JWK 指纹**）；本地维护由 `K_root` AEAD 封装历代 `mk_v1..mk_vN` 的 **`vault_keyring.envelope`** 并随冷备归档；
+   - **零自举死锁 `SEALED` 解锁、高管信任根双钉扎与异机双签换锚**：缺任一锚点退守 `SEALED` 时，进程在 `mlock` 内存现生不落盘的一次性 `EphemeralUnsealPQKeyPair` 并经免 L2 封装只读端点 `GET /api/admin/vault/unseal/attestation` 暴露该临时公钥与本机硬件 **`TPM2_Quote`** 防 MITM；持片高管法定仲裁根公钥集 `[(executiveUserID, ed25519Pub32B)]` 同时钉扎于受 `PCR 15 TPM2_PolicyAuthorize` 保护的镜像只读配置与 `vault_keyring.envelope` 的 AEAD `AAD` 认证头中（零业务库 SQL 依赖、免疫空库恢复死锁与 `sys_user` 明文表篡改）；两位持片高管在各自终端用硬件主私钥签名分步独立投递 Shamir `2-of-3` 分片合成 `K_root`（原机主板损毁异机恢复时，先经临时 PQ 通道执行**双高管硬件主钥交叉签认新机 `EK -> AK` 换锚仪式**并导入冷备 `vault_keyring.envelope`）。
+2. **结构化大 JSON 列「锁页 `zstd` -> `256B/1024B` 填充 -> AAD 加密」与锁页热投影索引**：
+   - Wiki `blocks_json`、多维表 `cells_json`、审批 `form_data_json` 先经锁页 `zstd level 3`（硬上限 `16 MiB`）压缩，**再统一执行 `256B / 1024B` 分桶填充（消除公开表单输入长度侧信道）**，最后以 `HLCInt64IDGenerator` 免查库预生成的 `Int64` 主键绑定 `AAD = tableName|columnName|rowPK` 硬件 `AES-256-GCM` 落盘；
+   - 服务端在锁页内存按需维护活跃租户 **L4 轻量倒排/列投影热缓存（空闲 `15min` 自动清零驱逐 + 全局解密并发信号量）**，彻底消除 `/api/search` 与多维表跨页过滤的 `O(N)` 全表解密风暴。
 
 ---
 
-## 5. 受控邀请、Passkey 验签、扫码配对与限流踢下线
+## 5. 双级限流、单事务原子激活、两阶段扫码配对与脏纪元踢下线
 
-1. **防暴力破解限流（`RateLimitMiddleware`）**：同一账号/目标 + 真实客户端 IP 在 `300s` 窗口内连续失败 `5` 次（覆盖邀请码核验、Passkey 验证、配对码轮询、提取码校验）自动锁定 `180s`（Redis 集群共享 + 内存 `4096` 桶双模实现）。
-2. **受控邀请与 Passkey（`swift-server/webauthn-swift`）**：一次性邀请码仅存 `SHA-384` 哈希与过期时间，激活消费事务内原子作废；Passkey 验签严格核验 `RP ID`、`Origin`、`userVerification == required` 与 `sign_count` 单调递增防克隆。
-3. **二合一扫码配对与 `Argon2id` SAS 转录锁定（`auth_device_pairing`）**：配对会话硬锁定 `120s` TTL，不可变锁定规范化转录哈希 `transcript_sha384`（供新旧设备双端执行 `Argon2id(16MiB, ops=2)` 7-Emoji SAS 视觉比对防中间人抢注）；消费读取（`CONSUMED`）或过期后立即将 `pq_key_bundle_ciphertext` 覆写清零并硬删除记录。
-4. **秒级单设备吊销与全端踢下线**：
-   - 单设备吊销：置 `auth_user_device.revoked_at = NOW()`，立即删除 Redis 中属于该 `deviceId` 的所有 `lb:session:*`，并经 `lb:im:events` 广播 `disconnect_device` 切断其全部节点上的 WebSocket；
-   - 账号停用（`status != ACTIVE`）：原子递增 `sys_user.token_version`、批量吊销其名下全部设备并广播 `disconnect_user`。
+1. **解密前后双级防爆破限流**：`L2PQCryptoMiddleware` 之前设**粗粒度源 IP 速率漏斗**防算力洪泛；解密拿到业务载荷之后按 **`(RealIP, targetKey: username/inviteHash/pairingHash/shareToken)` 细粒度窗口**执行 `300s` 连续失败 `5` 次锁 `180s`（彻底避免 1 人输错码连坐封死整栋办公大楼共享企业 NAT IP）。
+2. **单事务原子激活、冷备 CAS 与双因子重绑**：激活接口在单事务内原子校验 `(username, inviteCode)`、绑定 Passkey 并落盘 `(master_signing_pub, cold_backup_kem_pub, encrypted_key_backup)`；后续增量冷备走 `key_backup_version` 乐观锁 CAS；全丢机重绑强制双验「管理员 `15min` 一次性恢复码 + 24 词 `MasterSigningPrivateKey` 挑战签名」。
+3. **`300s` 两阶段 `ACK` 扫码配对（`auth_device_pairing`）**：TTL 升级为 `300s`，锁定 `transcript_sha384`（7-Emoji SAS）；子设备 `consume` 写入 `auth_user_device`（强校验同 `user_id` 活跃设备 `<= 8`）并签发 `sid` 后记录暂标 `CLAIMED`，待子设备落盘密钥回传 `POST /api/auth/pairing/ack`（或到期）才覆写硬删密文，根除弱网断流半残设备。
+4. **秒级吊销与持久化脏纪元置位**：单设备吊销或员工停用/调岗时，在同事务内设置 `revoked_at`、清空 `system_blind_slot_envelope`、置位关联群（第 14 表）与关联云盘空间（第 42 表）`rotation_required = TRUE`，随后删除 Redis 会话并广播切断活跃连接。
